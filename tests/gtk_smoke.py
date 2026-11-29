@@ -117,6 +117,7 @@ def main() -> None:
     )
 
     window.present()
+    assert window.get_content().get_last_child().get_vexpand()
     with patch.object(window.history_store, "list_recent", return_value=()):
         window._on_history_clicked(window.history_button)
     while GLib.MainContext.default().iteration(False):

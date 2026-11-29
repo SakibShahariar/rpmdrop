@@ -84,6 +84,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
 
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_vexpand(True)
         outer.append(scroller)
 
         content = Gtk.Box(
