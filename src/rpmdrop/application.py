@@ -34,6 +34,11 @@ from rpmdrop.package import (
 )
 
 
+def _markup_safe(value: str) -> str:
+    """Escape text used in libadwaita titles/subtitles, which parse Pango markup."""
+    return GLib.markup_escape_text(value)
+
+
 class RpmDropWindow(Adw.ApplicationWindow):
     """Main window for selecting and inspecting local RPM packages."""
 
@@ -200,7 +205,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.current_signature = None
 
     def _add_row(self, title: str, value: str) -> None:
-        row = Adw.ActionRow(title=title, subtitle=value)
+        row = Adw.ActionRow(title=_markup_safe(title), subtitle=_markup_safe(value))
         row.set_subtitle_selectable(True)
         self.details.add(row)
         self._rows.append(row)
@@ -250,8 +255,8 @@ class RpmDropWindow(Adw.ApplicationWindow):
                 if record.details:
                     subtitle += f"\n{record.details}"
                 row = Adw.ActionRow(
-                    title=f"{len(record.packages)} package(s)",
-                    subtitle=subtitle,
+                    title=_markup_safe(f"{len(record.packages)} package(s)"),
+                    subtitle=_markup_safe(subtitle),
                 )
                 row.set_subtitle_selectable(True)
                 rows.append(row)
@@ -873,7 +878,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         )
         requirements_details = Adw.ActionRow(
             title="Declared requirements",
-            subtitle=requirement_text,
+            subtitle=_markup_safe(requirement_text),
         )
         requirements_details.set_subtitle_selectable(True)
         self.requirements_row.add_row(requirements_details)
@@ -889,7 +894,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         )
         provides_details = Adw.ActionRow(
             title="Declared capabilities",
-            subtitle=provides_text,
+            subtitle=_markup_safe(provides_text),
         )
         provides_details.set_subtitle_selectable(True)
         self.provides_row.add_row(provides_details)

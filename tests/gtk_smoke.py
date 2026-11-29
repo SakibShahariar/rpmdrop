@@ -11,7 +11,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gio, GLib, Gtk
 
-from rpmdrop.application import RpmDropApplication, RpmDropWindow
+from rpmdrop.application import RpmDropApplication, RpmDropWindow, _markup_safe
 from rpmdrop.application import main as application_main
 from rpmdrop.dnf5 import TransactionItem, TransactionPreview
 from rpmdrop.package import PackageInfo, SignatureInfo
@@ -56,7 +56,7 @@ def main() -> None:
         architecture="x86_64",
         summary="Example package",
         description="A long description. " * 300,
-        vendor="Example",
+        vendor="Example <Vendor> & Co",
         packager="RpmDrop CI",
         license="MIT",
         signature=SignatureInfo("trusted", "Trusted", "Verified.", ""),
@@ -66,6 +66,9 @@ def main() -> None:
         provides_error=None,
     )
     window._display_package(info)
+    assert _markup_safe("x < y & z") == "x &lt; y &amp; z"
+    vendor_rows = [row for row in window._rows if row.get_title() == "Vendor"]
+    assert vendor_rows and "&lt;" in vendor_rows[0].get_subtitle()
     print("gtk-smoke: package details constructed", flush=True)
 
     class FakeFileList:
