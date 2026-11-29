@@ -4,6 +4,8 @@ The GitHub workflow builds the RPM from the tagged `Source0` tarball, checks its
 
 Before calling RpmDrop ready for normal use, validate these paths on a disposable Fedora 44 system or VM.
 
+`tests/manual-validation.sh` is a guided runner for this checklist. Run it as a normal user; it verifies the non-interactive prerequisites, then prompts for each interactive check and writes a report to `rpmdrop-validation-report.txt` (override with `RPMDROP_VALIDATION_REPORT`). It never installs or removes packages for you.
+
 ## Prerequisites
 
 Install the runtime integration packages:
