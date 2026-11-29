@@ -23,4 +23,6 @@ ruff check --no-cache .
 
 GUI development additionally requires system GTK 4, libadwaita, and PyGObject packages.
 
+`tests/gtk_smoke.py`, `tests/nautilus_smoke.py`, and `tests/dnf5_integration.py` are CI-only scripts that need Xvfb, a session bus, or a live DNF5 daemon. They are intentionally not collected by plain `pytest`; the Fedora workflow runs them explicitly.
+
 Keep commits focused and use clear conventional commit messages. Include an issue number when a commit resolves a tracked issue.
