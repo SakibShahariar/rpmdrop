@@ -168,6 +168,13 @@ def main() -> None:
     acknowledgement = window._preview_ack
     assert isinstance(acknowledgement, Gtk.CheckButton)
     assert not dialog.get_response_enabled("install")
+    scrollers = []
+    child = dialog.get_extra_child().get_first_child()
+    while child:
+        if isinstance(child, Gtk.ScrolledWindow):
+            scrollers.append(child)
+        child = child.get_next_sibling()
+    assert scrollers and scrollers[0].get_min_content_height() >= 120
     assert "packages will be removed" in acknowledgement.get_label()
     acknowledgement.set_active(True)
     assert dialog.get_response_enabled("install")
