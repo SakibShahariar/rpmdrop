@@ -42,12 +42,12 @@ Run the application from a checkout with:
 python -m rpmdrop
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development expectations, [docs/architecture.md](docs/architecture.md) for the security model, [docs/fedora-validation.md](docs/fedora-validation.md) for live-system validation, and [packaging/rpmdrop.spec](packaging/rpmdrop.spec) for the initial Fedora RPM packaging. A Fedora 44 CI job builds the RPM from the current source tree.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development expectations, [docs/architecture.md](docs/architecture.md) for the security model, [docs/fedora-validation.md](docs/fedora-validation.md) for live-system validation, and [packaging/rpmdrop.spec](packaging/rpmdrop.spec) for the initial Fedora RPM packaging. A Fedora 44 CI job builds the RPM from the tagged source tarball declared as `Source0` in the packaging spec.
 
 ## Status
 
-Early development. Package inspection, transaction preview, and the DNF5 installation flow are implemented. The full install path still needs manual validation on a real Fedora desktop with its DNF5 daemon and Polkit authentication agent.
+Early development. Package inspection, transaction preview, file-identity and signature revalidation, and the DNF5 installation flow are implemented. CI exercises a real DNF5 transaction as an unprivileged user with a Polkit rule, but the interactive Polkit prompt on a real Fedora desktop still needs manual validation. See [docs/fedora-validation.md](docs/fedora-validation.md).
 
 ## License
 
-GPL-3.0-or-later. See the [license text](https://spdx.org/licenses/GPL-3.0-or-later.html).
+GPL-3.0-or-later. See [LICENSE](LICENSE).

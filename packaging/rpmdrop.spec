@@ -20,7 +20,9 @@ Requires:       python3-gobject
 Requires:       python3-dbus
 Requires:       rpm
 Requires:       dnf5daemon-server
-Recommends:     rpmdrop-nautilus
+Suggests:       rpmdrop-nautilus
+Requires(post): desktop-file-utils
+Requires(postun): desktop-file-utils
 
 %description
 RpmDrop is a lightweight GTK 4 and libadwaita application for inspecting
@@ -55,11 +57,19 @@ install -Dpm0644 data/nautilus-rpmdrop.py \
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.sakibshahariar.RpmDrop.desktop
 
+%post
+update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
+
+%postun
+update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
+
 %files -f %{pyproject_files}
 %{_bindir}/rpmdrop
+%license LICENSE
 %doc README.md
 %{_datadir}/applications/io.github.sakibshahariar.RpmDrop.desktop
 %{_datadir}/icons/hicolor/512x512/apps/io.github.sakibshahariar.RpmDrop.png
+%{_datadir}/icons/hicolor/scalable/apps/io.github.sakibshahariar.RpmDrop.svg
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.sakibshahariar.RpmDrop-symbolic.svg
 
 %files nautilus

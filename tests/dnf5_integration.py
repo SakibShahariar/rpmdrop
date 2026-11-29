@@ -16,6 +16,7 @@ from rpmdrop.dnf5 import (
     execute_transaction,
     resolve_local_rpm,
 )
+from rpmdrop.package import inspect_package
 
 
 def main() -> None:
@@ -30,7 +31,15 @@ def main() -> None:
     if installed_before.returncode == 0:
         raise SystemExit("The DNF5 smoke-test package must not already be installed.")
 
-    preview = resolve_local_rpm(rpm_path)
+    # Exercise the real rpm/rpmkeys inspection path and bind the DNF5 preview
+    # to the exact bytes that were inspected.
+    info = inspect_package(rpm_path)
+    print(f"integration: inspected {info.name}-{info.version} ({info.signature.status})", flush=True)
+    preview = resolve_local_rpm(
+        rpm_path,
+        expected_signature=info.signature,
+        expected_fingerprint=info.fingerprint,
+    )
     names = {item.name for item in preview.items}
     if "rpmdrop-dbus-smoke" not in names:
         close_session(preview)
@@ -40,16 +49,21 @@ def main() -> None:
         )
 
     loop = GLib.MainLoop()
+    GLib.timeout_add_seconds(150, loop.quit)
     progress_messages: list[str] = []
     errors: list[Exception] = []
+    state: dict[str, bool] = {}
 
     def install_in_worker() -> None:
         try:
             execute_transaction(
                 preview,
                 progress_callback=lambda message, _fraction: progress_messages.append(message),
+                state=state,
             )
         except TransactionExecutionError as error:
+            errors.append(error)
+        except Exception as error:  # noqa: BLE001 - report unexpected worker failures
             errors.append(error)
         finally:
             try:
@@ -60,26 +74,33 @@ def main() -> None:
 
     worker = threading.Thread(target=install_in_worker, daemon=True)
     worker.start()
-    loop.run()
-    worker.join(timeout=10)
-    if worker.is_alive():
-        raise SystemExit("The DNF5 transaction worker did not finish.")
-    if errors:
-        raise SystemExit(f"The DNF5 transaction failed: {errors[0]}")
-    if not any(
-        marker in message
-        for message in progress_messages
-        for marker in ("Starting RPM transaction", "Starting package action", "Processing")
-    ):
-        raise SystemExit("The DNF5 daemon did not emit transaction progress signals.")
-
-    installed_after = subprocess.run(
-        ["rpm", "-q", "rpmdrop-dbus-smoke"], check=False, capture_output=True
-    )
-    if installed_after.returncode != 0:
-        raise SystemExit("The DNF5 daemon returned without installing the smoke-test RPM.")
-
-    subprocess.run(["rpm", "-e", "rpmdrop-dbus-smoke"], check=True)
+    try:
+        loop.run()
+        worker.join(timeout=10)
+        if worker.is_alive():
+            raise SystemExit("The DNF5 transaction worker did not finish.")
+        if errors:
+            raise SystemExit(f"The DNF5 transaction failed: {errors[0]}")
+        if not any(
+            marker in message
+            for message in progress_messages
+            for marker in ("Starting RPM transaction", "Starting package action", "Processing")
+        ):
+            raise SystemExit("The DNF5 daemon did not emit transaction progress signals.")
+        if not state.get("rpm_transaction_started") or not state.get("completed"):
+            raise SystemExit("The DNF5 daemon did not report transaction boundaries.")
+        installed_after = subprocess.run(
+            ["rpm", "-q", "rpmdrop-dbus-smoke"], check=False, capture_output=True
+        )
+        if installed_after.returncode != 0:
+            raise SystemExit("The DNF5 daemon returned without installing the smoke-test RPM.")
+    finally:
+        # Always remove the disposable package, even when an assertion fails.
+        subprocess.run(
+            ["rpm", "-e", "rpmdrop-dbus-smoke"],
+            check=False,
+            capture_output=True,
+        )
 
 
 if __name__ == "__main__":

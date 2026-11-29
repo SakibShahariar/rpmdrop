@@ -18,7 +18,7 @@ Install the development extras and run:
 ```sh
 python -m pip install -e '.[dev]'
 pytest
-ruff check .
+ruff check --no-cache .
 ```
 
 GUI development additionally requires system GTK 4, libadwaita, and PyGObject packages.

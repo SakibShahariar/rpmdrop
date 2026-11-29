@@ -5,10 +5,13 @@ from unittest.mock import patch
 import pytest
 
 from rpmdrop.package import (
+    BLOCKED_SIGNATURE_STATUSES,
     PackageInspectionError,
     SignatureInfo,
+    file_fingerprint,
     inspect_package,
     inspect_signature,
+    verify_package_identity,
 )
 
 
@@ -209,3 +212,44 @@ def test_digest_only_verbose_output_is_unsigned(mock_run, _which, tmp_path):
     )
     result = inspect_signature(tmp_path / "unsigned.rpm")
     assert result.status == "unsigned"
+
+
+def test_untrusted_statuses_are_blocked():
+    assert "trusted" not in BLOCKED_SIGNATURE_STATUSES
+    assert "unsigned" not in BLOCKED_SIGNATURE_STATUSES
+    assert "unknown-key" not in BLOCKED_SIGNATURE_STATUSES
+    assert {
+        "digest-failed", "signature-failed", "verification-failed",
+        "indeterminate", "unavailable",
+    } <= BLOCKED_SIGNATURE_STATUSES
+
+
+def test_fingerprint_tracks_file_contents(tmp_path: Path):
+    rpm = tmp_path / "sample.rpm"
+    rpm.write_bytes(b"original")
+    first = file_fingerprint(rpm)
+    assert first == file_fingerprint(rpm)
+    rpm.write_bytes(b"replaced")
+    assert file_fingerprint(rpm) != first
+
+
+@patch("rpmdrop.package.inspect_signature")
+def test_identity_check_rejects_changed_signature(mock_signature, tmp_path: Path):
+    rpm = tmp_path / "sample.rpm"
+    rpm.write_bytes(b"rpm")
+    expected = SignatureInfo("trusted", "Trusted", "Verified.", "")
+    mock_signature.return_value = SignatureInfo("unsigned", "Unsigned", "Not signed.", "")
+    with pytest.raises(PackageInspectionError, match="signature status changed"):
+        verify_package_identity(rpm, expected, file_fingerprint(rpm))
+
+
+@patch("rpmdrop.package.inspect_signature")
+def test_identity_check_rejects_changed_file(mock_signature, tmp_path: Path):
+    rpm = tmp_path / "sample.rpm"
+    rpm.write_bytes(b"original")
+    expected = SignatureInfo("trusted", "Trusted", "Verified.", "")
+    mock_signature.return_value = expected
+    fingerprint = file_fingerprint(rpm)
+    rpm.write_bytes(b"replaced")
+    with pytest.raises(PackageInspectionError, match="file changed"):
+        verify_package_identity(rpm, expected, fingerprint)

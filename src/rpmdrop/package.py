@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+BLOCKED_SIGNATURE_STATUSES = frozenset({
+    "digest-failed",
+    "signature-failed",
+    "verification-failed",
+    "indeterminate",
+    "unavailable",
+})
 
 
 class PackageInspectionError(RuntimeError):
@@ -38,6 +47,7 @@ class PackageInfo:
     provides: tuple[str, ...]
     requirements_error: str | None
     provides_error: str | None
+    fingerprint: str = ""
 
 
 _SEPARATOR = "\x1f"
@@ -121,7 +131,45 @@ def inspect_package(package_path: str | Path) -> PackageInfo:
         provides=provides,
         requirements_error=requirements_error,
         provides_error=provides_error,
+        fingerprint=file_fingerprint(path),
     )
+
+
+def file_fingerprint(package_path: str | Path) -> str:
+    """Return a SHA-256 fingerprint of the RPM bytes that were inspected."""
+    path = Path(package_path).expanduser().resolve()
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_package_identity(
+    package_path: str | Path,
+    expected_signature: SignatureInfo | None,
+    expected_fingerprint: str,
+) -> SignatureInfo:
+    """Re-check the signature and file identity before acting on an inspected RPM.
+
+    The trust decision shown to the user is only meaningful if the file on disk
+    is still the file that was inspected. This re-runs the signature check and
+    hashes the file bytes, raising when either no longer matches the preview.
+    """
+    path = Path(package_path).expanduser().resolve()
+    signature = inspect_signature(path)
+    if expected_signature is not None and (
+        signature.status != expected_signature.status
+        or signature.summary != expected_signature.summary
+    ):
+        raise PackageInspectionError(
+            "Package signature status changed since inspection. Review this package again."
+        )
+    if expected_fingerprint and file_fingerprint(path) != expected_fingerprint:
+        raise PackageInspectionError(
+            "The RPM file changed on disk since inspection. Review this package again."
+        )
+    return signature
 
 
 def inspect_signature(package_path: Path) -> SignatureInfo:

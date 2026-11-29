@@ -1,6 +1,7 @@
 """Headless GTK smoke test for package details and transaction confirmation."""
 
 import time
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -109,6 +110,7 @@ def main() -> None:
         ),
         warnings=(),
         session_path="/session/1",
+        signature=SignatureInfo("trusted", "Trusted", "Verified.", ""),
     )
 
     window.present()
@@ -170,10 +172,11 @@ def main() -> None:
     window._preview_dialog = None
     window._preview_ack = None
 
-    window.current_signature = SignatureInfo(
-        "digest-failed", "Digest failed", "Do not install.", ""
+    blocked_preview = replace(
+        preview,
+        signature=SignatureInfo("digest-failed", "Digest failed", "Do not install.", ""),
     )
-    window._show_transaction_preview(preview)
+    window._show_transaction_preview(blocked_preview)
     print("gtk-smoke: blocked preview constructed", flush=True)
     while GLib.MainContext.default().iteration(False):
         pass

@@ -25,7 +25,13 @@ from rpmdrop.dnf5 import (
     resolve_local_rpm,
 )
 from rpmdrop.history import HistoryStore
-from rpmdrop.package import PackageInfo, PackageInspectionError, SignatureInfo, inspect_package
+from rpmdrop.package import (
+    BLOCKED_SIGNATURE_STATUSES,
+    PackageInfo,
+    PackageInspectionError,
+    SignatureInfo,
+    inspect_package,
+)
 
 
 class RpmDropWindow(Adw.ApplicationWindow):
@@ -39,10 +45,13 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.set_resizable(True)
 
         self._pending_paths: list[str] = []
+        self._deferred_paths: list[str] = []
         self._inspection_active = False
         self.current_package_path: Path | None = None
+        self.current_fingerprint = ""
         self.current_signature: SignatureInfo | None = None
         self._active_preview: TransactionPreview | None = None
+        self._transaction_state: dict[str, bool] = {}
         self._install_dialog: Adw.AlertDialog | None = None
         self._preview_dialog: Adw.AlertDialog | None = None
         self._history_dialog: Adw.AlertDialog | None = None
@@ -122,10 +131,6 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.drop_area.add_css_class("card")
         self.drop_area.set_size_request(-1, 170)
         content.append(self.drop_area)
-        drop_target = Gtk.DropTarget.new(Gio.File, Gdk.DragAction.COPY)
-        drop_target.connect("drop", self._on_drop)
-        self.drop_area.add_controller(drop_target)
-
         drop_icon = Gtk.Image.new_from_icon_name("folder-download-symbolic")
         drop_icon.set_pixel_size(40)
         drop_icon.add_css_class("dim-label")
@@ -176,13 +181,6 @@ class RpmDropWindow(Adw.ApplicationWindow):
         footer.add_css_class("caption")
         content.append(footer)
 
-    def _on_drop(self, _target: Gtk.DropTarget, value: Gio.File, _x: float, _y: float) -> bool:
-        path = value.get_path() if isinstance(value, Gio.File) else None
-        if path is None or not path.lower().endswith(".rpm"):
-            return False
-        self.inspect_paths([path])
-        return True
-
     def _clear_details(self) -> None:
         for row in self._rows:
             self.details.remove(row)
@@ -198,6 +196,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.description.set_visible(False)
         self.preview_button.set_visible(False)
         self.current_package_path = None
+        self.current_fingerprint = ""
         self.current_signature = None
 
     def _add_row(self, title: str, value: str) -> None:
@@ -277,7 +276,11 @@ class RpmDropWindow(Adw.ApplicationWindow):
         # Any other response ("close") closes the dialog automatically.
 
     def _on_files_dropped(self, _target, value: Gdk.FileList, _x: float, _y: float) -> bool:
-        paths = [file.get_path() for file in value.get_files() if file.get_path()]
+        paths = [
+            path
+            for path in (file.get_path() for file in value.get_files())
+            if path and path.lower().endswith(".rpm")
+        ]
         if not paths:
             return False
         self.inspect_paths(paths)
@@ -315,9 +318,25 @@ class RpmDropWindow(Adw.ApplicationWindow):
         valid_paths = [str(Path(path).expanduser()) for path in paths if path]
         if not valid_paths:
             return
+        if (
+            self._preview_dialog is not None
+            or self._install_dialog is not None
+            or self._active_preview is not None
+        ):
+            # Desktop activation and drag-and-drop must not swap the package
+            # out from under a preview or a running transaction.
+            self._deferred_paths.extend(valid_paths)
+            return
         self._pending_paths.extend(valid_paths)
         if not self._inspection_active:
             self._start_next_inspection()
+
+    def _flush_deferred_paths(self) -> None:
+        if not self._deferred_paths:
+            return
+        paths = list(self._deferred_paths)
+        self._deferred_paths.clear()
+        self.inspect_paths(paths)
 
     def _start_next_inspection(self) -> None:
         if not self._pending_paths:
@@ -373,26 +392,44 @@ class RpmDropWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _on_preview_clicked(self, _button: Gtk.Button) -> None:
-        if self.current_package_path is None:
+        if (
+            self.current_package_path is None
+            or self._preview_dialog is not None
+            or self._active_preview is not None
+            or self._install_dialog is not None
+        ):
             return
         path = self.current_package_path
+        signature = self.current_signature
+        fingerprint = self.current_fingerprint
         self.preview_button.set_sensitive(False)
         self.open_button.set_sensitive(False)
         self.status.set_text("Resolving dependencies with DNF5…")
         self.spinner.set_visible(True)
         threading.Thread(
             target=self._resolve_in_background,
-            args=(path,),
+            args=(path, signature, fingerprint),
             daemon=True,
         ).start()
 
-    def _resolve_in_background(self, path: Path) -> None:
+    def _resolve_in_background(
+        self,
+        path: Path,
+        signature: SignatureInfo | None,
+        fingerprint: str,
+    ) -> None:
         preview: TransactionPreview | None = None
         error: str | None = None
         try:
-            preview = resolve_local_rpm(path)
+            preview = resolve_local_rpm(
+                path,
+                expected_signature=signature,
+                expected_fingerprint=fingerprint,
+            )
         except TransactionResolutionError as resolution_error:
             error = str(resolution_error)
+        except Exception as unexpected_error:  # noqa: BLE001 - worker must report a result
+            error = f"Unexpected DNF5 error: {unexpected_error}"
         GLib.idle_add(self._preview_finished, preview, error)
 
     def _preview_finished(
@@ -404,7 +441,8 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.preview_button.set_sensitive(True)
         self.open_button.set_sensitive(True)
         if error is not None:
-            self.status.set_text(f"Could not resolve transaction: {error}")
+            _category, title, summary = classify_transaction_error(error)
+            self.status.set_text(f"{title}: {summary} ({error})")
             return GLib.SOURCE_REMOVE
         if preview is not None:
             self.status.set_text("Transaction preview ready — no changes made.")
@@ -484,17 +522,17 @@ class RpmDropWindow(Adw.ApplicationWindow):
         scroller.set_child(text_view)
         content.append(scroller)
 
-        status = self.current_signature.status if self.current_signature else "unavailable"
-        blocked = not preview.items or status in {
-            "digest-failed", "signature-failed", "verification-failed",
-            "indeterminate", "unavailable",
-        }
+        # Use the signature verified together with this preview, never the
+        # window's current selection, which may have changed in the meantime.
+        signature = preview.signature
+        status = signature.status if signature else "unavailable"
+        blocked = not preview.items or status in BLOCKED_SIGNATURE_STATUSES
         if not preview.items:
             trust_text = "DNF5 resolved no package changes. There is nothing to install."
-        elif self.current_signature is None:
+        elif signature is None:
             trust_text = "Package verification information is missing. Installation is blocked."
         else:
-            trust_text = self.current_signature.explanation
+            trust_text = signature.explanation
         if removals:
             trust_text = (
                 f"This transaction will remove {len(removals)} installed package(s). " + trust_text
@@ -568,16 +606,20 @@ class RpmDropWindow(Adw.ApplicationWindow):
             args=(preview,),
             daemon=True,
         ).start()
+        self._flush_deferred_paths()
 
     def _close_preview_session_in_background(self, preview: TransactionPreview) -> None:
         try:
             close_session(preview)
-        except TransactionExecutionError:
+        except Exception:  # noqa: BLE001 - session cleanup is best effort
             return
 
     def _start_installation(self, preview: TransactionPreview) -> None:
+        if self._active_preview is not None or self._install_dialog is not None:
+            return
         self._active_preview = preview
         self._cancel_confirmed = False
+        self._transaction_state = {}
         dialog = Adw.AlertDialog.new(
             "Installing packages",
             "Requesting authorization and preparing installation…",
@@ -621,21 +663,26 @@ class RpmDropWindow(Adw.ApplicationWindow):
 
     def _install_in_background(self, preview: TransactionPreview) -> None:
         error: str | None = None
+        state = self._transaction_state
         try:
             execute_transaction(
                 preview,
                 progress_callback=lambda message, fraction: GLib.idle_add(
                     self._set_install_status, message, fraction
                 ),
+                state=state,
             )
-        except TransactionExecutionError as execution_error:
+        except (TransactionExecutionError, TransactionResolutionError) as execution_error:
             error = str(execution_error)
+        except Exception as unexpected_error:  # noqa: BLE001 - worker must report a result
+            error = f"Unexpected installation error: {unexpected_error}"
         finally:
+            # Never let session cleanup suppress the result callback.
             try:
                 close_session(preview)
-            except TransactionExecutionError:
+            except Exception:  # noqa: BLE001, S110 - best-effort cleanup
                 pass
-        GLib.idle_add(self._installation_finished, error)
+        GLib.idle_add(self._installation_finished, error, state)
 
     def _set_install_status(self, message: str, fraction: float | None = None) -> bool:
         if self._install_status is not None:
@@ -671,18 +718,27 @@ class RpmDropWindow(Adw.ApplicationWindow):
             )
             if success:
                 self._cancel_confirmed = True
-        except TransactionExecutionError as error:
+        except Exception as error:  # noqa: BLE001 - cancel must always update the UI
             status = str(error)
         GLib.idle_add(self._set_install_status, status)
         if "could not cancel" in status.lower():
             GLib.idle_add(self._enable_install_cancel)
 
-    def _installation_finished(self, error: str | None) -> bool:
+    def _installation_finished(
+        self,
+        error: str | None,
+        state: dict[str, bool] | None = None,
+    ) -> bool:
+        state = state or {}
+        rpm_started = bool(state.get("rpm_transaction_started"))
         preview = self._active_preview
         history_error = None
         failure_category, failure_title, failure_summary = (
             classify_transaction_error(error) if error else ("", "", "")
         )
+        # A cancel request is only a known outcome when DNF5 had not started
+        # the RPM transaction yet. Otherwise report the real transaction result.
+        cancelled = self._cancel_confirmed and error is not None and not rpm_started
         if preview is not None:
             packages = tuple(
                 f"{item.action} {item.name}-{item.version}-{item.release}.{item.architecture}"
@@ -690,7 +746,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
             )
             operation_status = (
                 "success" if error is None
-                else "cancelled" if self._cancel_confirmed
+                else "cancelled" if cancelled
                 else "authorization-denied" if failure_category == "authorization"
                 else "failed"
             )
@@ -700,6 +756,11 @@ class RpmDropWindow(Adw.ApplicationWindow):
                 history_error = str(save_error)
 
         install_dialog = self._install_dialog
+        if self._install_progress is not None:
+            self._install_progress.set_fraction(0.0)
+            self._install_progress.set_text("")
+        if self._install_spinner is not None:
+            self._install_spinner.set_visible(False)
         self._install_dialog = None
         self._install_status = None
         self._install_spinner = None
@@ -714,25 +775,39 @@ class RpmDropWindow(Adw.ApplicationWindow):
         if error is None:
             self.status.set_text("Installation completed successfully.")
             message = "The DNF5 daemon confirmed that the package transaction completed."
-            if history_error:
-                message += f"\n\nHistory could not be saved: {history_error}"
-            self._show_install_result("Installation completed", message, False)
-        elif self._cancel_confirmed:
-            self.status.set_text("Installation cancelled.")
+        elif cancelled:
+            self.status.set_text("Cancellation requested.")
             message = (
-                "DNF5 cancelled the transaction during package download. "
-                "No RPM transaction was started."
+                "The cancellation was requested and DNF5 did not confirm a completed "
+                "RPM transaction. Check the installed packages before trying again."
             )
-            if history_error:
-                message += f"\n\nHistory could not be saved: {history_error}"
-            self._show_install_result("Installation cancelled", message, False)
-        else:
+        elif self._cancel_confirmed and rpm_started:
             self.status.set_text("Installation did not complete.")
-            details = f"{failure_summary}\n\nDiagnostic details:\n{error}"
+            details = (
+                "Cancellation was requested after the RPM transaction had started. "
+                "DNF5 cannot cancel that phase; the transaction result below is authoritative.\n\n"
+                f"{failure_summary}\n\nDiagnostic details:\n{error}"
+            )
             if history_error:
                 details += f"\n\nHistory could not be saved: {history_error}"
             self._show_install_result(failure_title, details, True)
+            self._cancel_confirmed = False
+            self._transaction_state = {}
+            self._flush_deferred_paths()
+            return GLib.SOURCE_REMOVE
+        else:
+            self.status.set_text("Installation did not complete.")
+            details = f"{failure_summary}\n\nDiagnostic details:\n{error}"
+        if history_error:
+            message += f"\n\nHistory could not be saved: {history_error}"
+        self._show_install_result(
+            "Installation completed" if error is None else "Installation cancelled",
+            message,
+            False,
+        )
         self._cancel_confirmed = False
+        self._transaction_state = {}
+        self._flush_deferred_paths()
         return GLib.SOURCE_REMOVE
 
     def _show_install_result(self, title: str, message: str, is_error: bool) -> None:
@@ -764,7 +839,11 @@ class RpmDropWindow(Adw.ApplicationWindow):
         content.append(scroller)
         dialog.set_extra_child(content)
         self._result_dialog = dialog
+        dialog.connect("response", self._on_result_response)
         dialog.present(self)
+
+    def _on_result_response(self, _dialog: Adw.AlertDialog, _response: str) -> None:
+        self._result_dialog = None
 
     def _display_package(self, info: PackageInfo) -> None:
         self._clear_details()
@@ -821,6 +900,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.description.set_visible(True)
         self.drop_area.set_visible(False)
         self.current_package_path = info.path
+        self.current_fingerprint = info.fingerprint
         self.current_signature = info.signature
         self.preview_button.set_visible(True)
 
@@ -853,7 +933,11 @@ def main() -> int:
         from dbus.mainloop.glib import DBusGMainLoop
 
         DBusGMainLoop(set_as_default=True)
-    except ImportError:
-        pass
+    except ImportError as error:
+        print(
+            f"Warning: D-Bus main loop integration unavailable ({error}). "
+            "DNF5 progress signals and transaction completion may not be reported.",
+            file=sys.stderr,
+        )
     Adw.init()
     return RpmDropApplication().run(sys.argv)

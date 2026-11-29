@@ -8,10 +8,17 @@ install or remove packages.
 from __future__ import annotations
 
 import importlib
+import threading
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from rpmdrop.package import (
+    PackageInspectionError,
+    SignatureInfo,
+    verify_package_identity,
+)
 
 
 class TransactionResolutionError(RuntimeError):
@@ -42,6 +49,8 @@ class TransactionPreview:
     items: tuple[TransactionItem, ...]
     warnings: tuple[str, ...]
     session_path: str
+    signature: SignatureInfo | None = None
+    fingerprint: str = ""
 
 
 def _dbus_module() -> Any:
@@ -51,6 +60,14 @@ def _dbus_module() -> Any:
         raise TransactionResolutionError(
             "Python D-Bus bindings are unavailable. Install the system dbus-python package."
         ) from error
+
+
+def _execution_dbus_module() -> Any:
+    """Acquire dbus-python with an execution-specific error type."""
+    try:
+        return _dbus_module()
+    except TransactionResolutionError as error:
+        raise TransactionExecutionError(str(error)) from error
 
 
 def _items_from_raw(raw_items: Any) -> tuple[TransactionItem, ...]:
@@ -84,11 +101,26 @@ def _goal_for_session(dbus: Any, session_path: str) -> tuple[Any, Any]:
     return bus, goal
 
 
-def resolve_local_rpm(package_path: str | Path) -> TransactionPreview:
-    """Resolve a local RPM with dnf5daemon without executing the transaction."""
+def resolve_local_rpm(
+    package_path: str | Path,
+    *,
+    expected_signature: SignatureInfo | None = None,
+    expected_fingerprint: str = "",
+) -> TransactionPreview:
+    """Resolve a local RPM with dnf5daemon without executing the transaction.
+
+    When the caller supplies the signature and fingerprint from inspection,
+    they are re-checked here so a swapped file cannot inherit a stale trust
+    decision.
+    """
     path = Path(package_path).expanduser().resolve()
     if path.suffix.lower() != ".rpm" or not path.is_file():
         raise TransactionResolutionError("Choose an existing local .rpm file.")
+    if expected_signature is not None or expected_fingerprint:
+        try:
+            verify_package_identity(path, expected_signature, expected_fingerprint)
+        except (PackageInspectionError, OSError) as error:
+            raise TransactionResolutionError(str(error)) from error
 
     dbus = _dbus_module()
     bus_name = "org.rpm.dnf.v0"
@@ -142,7 +174,14 @@ def resolve_local_rpm(package_path: str | Path) -> TransactionPreview:
             raise TransactionResolutionError(
                 "DNF5 resolved an empty transaction. Nothing will be installed."
             )
-        return TransactionPreview(path, items, warnings, str(session_path))
+        return TransactionPreview(
+            path,
+            items,
+            warnings,
+            str(session_path),
+            expected_signature,
+            expected_fingerprint,
+        )
     except TransactionResolutionError:
         if session_path is not None:
             with suppress(Exception):
@@ -168,14 +207,26 @@ def resolve_local_rpm(package_path: str | Path) -> TransactionPreview:
 def execute_transaction(
     preview: TransactionPreview,
     progress_callback: Any | None = None,
+    state: dict[str, bool] | None = None,
+    completion_timeout: float = 60.0,
 ) -> None:
     """Revalidate and execute the exact previewed DNF5 goal after user approval."""
     if not preview.items:
         raise TransactionExecutionError("The preview contains no package changes to install.")
-    dbus = _dbus_module()
     receivers: list[tuple[Any, str, str]] = []
     completion_state: dict[str, bool | None] = {"success": None}
+    completion_event = threading.Event()
     try:
+        dbus = _execution_dbus_module()
+        if preview.signature is not None or preview.fingerprint:
+            try:
+                verify_package_identity(
+                    preview.package_path, preview.signature, preview.fingerprint
+                )
+            except (PackageInspectionError, OSError) as error:
+                raise TransactionExecutionError(
+                    f"The package changed since it was previewed: {error}"
+                ) from error
         bus, goal = _goal_for_session(dbus, preview.session_path)
         raw_items, result = goal.resolve(
             dbus.Dictionary({"allow_erasing": True}, signature="sv")
@@ -231,7 +282,6 @@ def execute_transaction(
                 ("transaction_elem_progress", "Preparing", True, True),
                 ("transaction_transaction_progress", "Preparing transaction packages", True, False),
                 ("transaction_action_progress", "Processing", True, True),
-                ("transaction_before_begin", "Starting RPM transaction", False, False),
             )
             for signal_name, prefix, has_progress, has_subject in signal_handlers:
                 handler = report(prefix, has_progress, has_subject)
@@ -271,8 +321,27 @@ def execute_transaction(
             )
             receivers.append((action_started, "org.rpm.dnf.v0.rpm.Rpm", "transaction_action_start"))
 
+        def transaction_before_begin(_session, *_values):
+            if state is not None:
+                state["rpm_transaction_started"] = True
+            if progress_callback is not None:
+                progress_callback("Starting RPM transaction", None)
+
+        bus.add_signal_receiver(
+            transaction_before_begin,
+            signal_name="transaction_before_begin",
+            dbus_interface="org.rpm.dnf.v0.rpm.Rpm",
+            path=preview.session_path,
+        )
+        receivers.append(
+            (transaction_before_begin, "org.rpm.dnf.v0.rpm.Rpm", "transaction_before_begin")
+        )
+
         def transaction_completed(_session, success):
             completion_state["success"] = bool(success)
+            if state is not None:
+                state["completed"] = bool(success)
+            completion_event.set()
             if progress_callback is not None:
                 progress_callback(
                     "RPM transaction completed." if success else "RPM transaction failed.",
@@ -293,13 +362,16 @@ def execute_transaction(
             dbus.Dictionary({"interactive": True}, signature="sv"),
             timeout=3600,
         )
+        # The completion signal is delivered on the GTK main loop, while this
+        # call runs on a worker thread. Wait for the signal rather than reading
+        # a shared field immediately after the D-Bus method reply.
+        if not completion_event.wait(timeout=completion_timeout):
+            raise TransactionExecutionError(
+                "DNF5 returned without confirming successful RPM transaction completion."
+            )
         if completion_state["success"] is False:
             raise TransactionExecutionError(
                 "The DNF5 daemon reported that the RPM transaction did not complete."
-            )
-        if completion_state["success"] is None:
-            raise TransactionExecutionError(
-                "DNF5 returned without confirming successful RPM transaction completion."
             )
     except TransactionExecutionError:
         raise
@@ -321,8 +393,8 @@ def execute_transaction(
 
 def cancel_transaction(preview: TransactionPreview) -> tuple[bool, str]:
     """Ask DNF5 to cancel an active download phase, if cancellation is still possible."""
-    dbus = _dbus_module()
     try:
+        dbus = _execution_dbus_module()
         _bus, goal = _goal_for_session(dbus, preview.session_path)
         success, message = goal.cancel()
         return bool(success), str(message)
@@ -335,8 +407,8 @@ def cancel_transaction(preview: TransactionPreview) -> tuple[bool, str]:
 
 def close_session(preview: TransactionPreview) -> bool:
     """Release a DNF5 daemon session after preview cancellation or completion."""
-    dbus = _dbus_module()
     try:
+        dbus = _execution_dbus_module()
         bus_name = "org.rpm.dnf.v0"
         object_path = "/" + bus_name.replace(".", "/")
         bus = dbus.SystemBus()

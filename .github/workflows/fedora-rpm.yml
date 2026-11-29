@@ -18,17 +18,26 @@ jobs:
         run: |
           dnf install -y git rpm-build python3-devel python3-setuptools \
             pyproject-rpm-macros desktop-file-utils python3-pytest python3-ruff \
-            gtk4 libadwaita python3-gobject python3-dbus dnf5daemon-server dbus-daemon xorg-x11-server-Xvfb
+            gtk4 libadwaita python3-gobject python3-dbus dnf5daemon-server \
+            dbus-daemon polkit xorg-x11-server-Xvfb
 
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Prepare RPM build tree
+      - name: Prepare RPM build tree from the declared Source0
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           mkdir -p "$HOME/rpmbuild"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
-          git archive --format=tar.gz --prefix=rpmdrop-0.1.0/ HEAD \
-            > "$HOME/rpmbuild/SOURCES/v0.1.0.tar.gz"
+          version=$(rpmspec --parse packaging/rpmdrop.spec | awk '/^Version:/ {print $2; exit}')
+          source_url=$(rpmspec --parse packaging/rpmdrop.spec | awk '/^Source0:/ {print $2; exit}')
+          test -n "$version"
+          test -n "$source_url"
+          python3 - "$source_url" "$HOME/rpmbuild/SOURCES/v${version}.tar.gz" <<'PY'
+          import sys
+          import urllib.request
+
+          urllib.request.urlretrieve(sys.argv[1], sys.argv[2])
+          PY
           cp packaging/rpmdrop.spec "$HOME/rpmbuild/SPECS/"
 
       - name: Build Fedora RPM
@@ -39,7 +48,7 @@ jobs:
       - name: Run tests and lint in Fedora
         run: |
           python3 -m pytest -q
-          ruff check .
+          ruff check --no-cache .
 
       - name: Build a local DNF5 resolver fixture
         run: |
@@ -62,7 +71,23 @@ jobs:
           EOF
           rpmbuild -bb /tmp/rpmdrop-dbus-smoke.spec --define "_topdir $HOME/rpmbuild"
 
-      - name: Resolve a local RPM through the live DNF5 daemon
+      - name: Prepare unprivileged integration user and Polkit rule
+        run: |
+          useradd --create-home rpmdrop-test
+          mkdir -p /etc/polkit-1/rules.d
+          cat > /etc/polkit-1/rules.d/50-rpmdrop-test.rules <<'EOF'
+          polkit.addRule(function(action, subject) {
+              if (subject.user === "rpmdrop-test") {
+                  return polkit.Result.YES;
+              }
+          });
+          EOF
+          chmod -R a+rX "$PWD/src" "$PWD/tests"
+          smoke_rpm=$(find "$HOME/rpmbuild/RPMS/noarch" -name "rpmdrop-dbus-smoke-1.0-1*.noarch.rpm" -print -quit)
+          test -n "$smoke_rpm"
+          install -m 0644 "$smoke_rpm" /tmp/rpmdrop-dbus-smoke.rpm
+
+      - name: Resolve a local RPM through the live DNF5 daemon as a normal user
         run: |
           mkdir -p /run/dbus
           if [ ! -S /run/dbus/system_bus_socket ]; then
@@ -80,14 +105,12 @@ jobs:
             cat /tmp/dnf5daemon-server.log
             exit 1
           fi
-          smoke_rpm=$(find "$HOME/rpmbuild/RPMS/noarch" -name "rpmdrop-dbus-smoke-1.0-1*.noarch.rpm" -print -quit)
-          test -n "$smoke_rpm"
-          PYTHONPATH=src timeout 120s python3 tests/dnf5_integration.py "$smoke_rpm"
+          runuser -u rpmdrop-test -- env PYTHONPATH="$PWD/src" \
+            timeout 170s python3 tests/dnf5_integration.py /tmp/rpmdrop-dbus-smoke.rpm
           kill "$daemon_pid" || true
 
       - name: Smoke-test unprivileged GTK application startup
         run: |
-          useradd --create-home rpmdrop-test
           set +e
           runuser -u rpmdrop-test -- env PYTHONPATH="$PWD/src" timeout 10s xvfb-run -a dbus-run-session -- python3 -m rpmdrop
           app_status=$?
@@ -109,11 +132,14 @@ jobs:
           done
           rpm -qp --requires "$nautilus_rpm" | tee /tmp/rpmdrop-nautilus-requires.txt
           grep -Fx "nautilus-python" /tmp/rpmdrop-nautilus-requires.txt
+          rpm -qp --queryformat '%{LICENSE}\n' "$rpm_file" | grep -Fx "GPL-3.0-or-later"
+          rpm -qpl "$rpm_file" | grep -Fx "/usr/share/licenses/rpmdrop/LICENSE"
           dnf install -y "$rpm_file" "$nautilus_rpm"
           rpm -q rpmdrop rpmdrop-nautilus
           command -v rpmdrop
           test -f /usr/share/applications/io.github.sakibshahariar.RpmDrop.desktop
           test -f /usr/share/icons/hicolor/512x512/apps/io.github.sakibshahariar.RpmDrop.png
+          test -f /usr/share/icons/hicolor/scalable/apps/io.github.sakibshahariar.RpmDrop.svg
           test -f /usr/share/icons/hicolor/symbolic/apps/io.github.sakibshahariar.RpmDrop-symbolic.svg
           test -f /usr/share/nautilus-python/extensions/nautilus-rpmdrop.py
           python3 tests/nautilus_smoke.py

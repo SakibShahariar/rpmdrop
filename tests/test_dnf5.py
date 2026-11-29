@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -5,6 +6,7 @@ import pytest
 
 from rpmdrop.dnf5 import (
     TransactionExecutionError,
+    TransactionItem,
     TransactionPreview,
     TransactionResolutionError,
     cancel_transaction,
@@ -13,6 +15,7 @@ from rpmdrop.dnf5 import (
     execute_transaction,
     resolve_local_rpm,
 )
+from rpmdrop.package import PackageInspectionError
 
 
 class FakeDBus:
@@ -167,7 +170,7 @@ def test_requires_dnf5_completion_confirmation(tmp_path: Path):
         pytest.raises(TransactionExecutionError, match="without confirming"),
     ):
         preview = resolve_local_rpm(rpm_file)
-        execute_transaction(preview)
+        execute_transaction(preview, completion_timeout=0.01)
 
 
 def test_refuses_execution_when_transaction_changed(tmp_path: Path):
@@ -388,3 +391,73 @@ def test_closes_session_when_dbus_resolution_raises(tmp_path: Path):
     ):
         resolve_local_rpm(rpm_file)
     fake.session_manager.close_session.assert_called_once_with("/session/1")
+
+
+def make_preview(rpm_file: Path) -> TransactionPreview:
+    item = TransactionItem(
+        action="Install", reason="User", name="example", epoch="0",
+        version="2.0", release="3.fc44", architecture="x86_64",
+        repository="fedora", download_size=1024, install_size=4096,
+    )
+    return TransactionPreview(rpm_file, (item,), (), "/session/1")
+
+
+def test_missing_dbus_module_is_an_execution_error_everywhere(tmp_path: Path):
+    preview = make_preview(tmp_path / "example.rpm")
+    with patch("rpmdrop.dnf5._dbus_module", side_effect=TransactionResolutionError("missing")):
+        with pytest.raises(TransactionExecutionError, match="missing"):
+            execute_transaction(preview, completion_timeout=0.01)
+        with pytest.raises(TransactionExecutionError, match="missing"):
+            cancel_transaction(preview)
+        with pytest.raises(TransactionExecutionError, match="missing"):
+            close_session(preview)
+
+
+def test_resolve_aborts_when_file_identity_changed(tmp_path: Path):
+    rpm_file = tmp_path / "example.rpm"
+    rpm_file.write_bytes(b"rpm")
+    with (
+        patch("rpmdrop.dnf5.verify_package_identity", side_effect=PackageInspectionError("changed")),
+        pytest.raises(TransactionResolutionError, match="changed"),
+    ):
+        resolve_local_rpm(rpm_file, expected_fingerprint="abcdef")
+
+
+def test_execute_rechecks_file_identity_before_transaction(tmp_path: Path):
+    rpm_file = tmp_path / "example.rpm"
+    rpm_file.write_bytes(b"rpm")
+    preview = replace(make_preview(rpm_file), fingerprint="abcdef")
+    fake = FakeDBus(items=[("package", "Install", "User", {}, make_package())])
+    with (
+        patch("rpmdrop.dnf5._dbus_module", return_value=fake),
+        patch(
+            "rpmdrop.dnf5.verify_package_identity",
+            side_effect=PackageInspectionError("package swapped"),
+        ),
+        pytest.raises(TransactionExecutionError, match="changed since it was previewed"),
+    ):
+        execute_transaction(preview, completion_timeout=0.01)
+    fake.goal.resolve.assert_not_called()
+    fake.goal.do_transaction.assert_not_called()
+
+
+def test_state_reports_rpm_transaction_and_completion_boundaries(tmp_path: Path):
+    rpm_file = tmp_path / "example.rpm"
+    rpm_file.write_bytes(b"rpm")
+    fake = FakeDBus(items=[("package", "Install", "User", {}, make_package())])
+
+    def complete(*_args, **_kwargs):
+        handlers = {
+            call.kwargs["signal_name"]: call.args[0]
+            for call in fake.bus.add_signal_receiver.call_args_list
+        }
+        handlers["transaction_before_begin"]("/session/1")
+        handlers["transaction_after_complete"]("/session/1", True)
+
+    fake.goal.do_transaction.side_effect = complete
+    state: dict[str, bool] = {}
+    with patch("rpmdrop.dnf5._dbus_module", return_value=fake):
+        preview = resolve_local_rpm(rpm_file)
+        execute_transaction(preview, state=state)
+
+    assert state == {"rpm_transaction_started": True, "completed": True}
