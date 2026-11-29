@@ -3,7 +3,7 @@
 Two actions are offered for local RPM files:
 
 * "Inspect with RpmDrop" opens the normal RpmDrop review UI (the default).
-* "Install RPM…" shows a small confirmation dialog inside Files, then installs
+* "Install RPM…" shows a confirmation dialog inside Files, then installs
   trusted packages through the DNF5 daemon without opening the application.
   Untrusted packages never reach the install button.
 """
@@ -16,9 +16,17 @@ from typing import Any
 
 import gi
 
+gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Nautilus", "4.1")
-from gi.repository import Gio, GLib, GObject, Gtk, Nautilus
+from gi.repository import Adw, Gio, GLib, GObject, Gtk, Nautilus
+
+try:
+    from dbus.mainloop.glib import DBusGMainLoop
+
+    DBusGMainLoop(set_as_default=True)
+except ImportError:
+    pass
 
 try:
     from rpmdrop.dnf5 import (
@@ -35,20 +43,22 @@ except ImportError:  # pragma: no cover - depends on the runtime installation
 else:
     INSTALL_AVAILABLE = True
 
-try:
-    from dbus.mainloop.glib import DBusGMainLoop
-
-    DBusGMainLoop(set_as_default=True)
-except ImportError:
-    pass
-
-_dialogs: list[Gtk.AlertDialog] = []
+_dialogs: list[Adw.AlertDialog] = []
 
 
-def _present(dialog: Gtk.AlertDialog) -> None:
+def _present(dialog: Adw.AlertDialog) -> None:
     _dialogs.append(dialog)
-    dialog.connect("response", lambda *_args: _dialogs.remove(dialog) if dialog in _dialogs else None)
+    dialog.connect(
+        "response",
+        lambda *_args: _dialogs.remove(dialog) if dialog in _dialogs else None,
+    )
     dialog.present(None)
+
+
+def _message(heading: str, body: str) -> Adw.AlertDialog:
+    dialog = Adw.AlertDialog.new(heading, body)
+    dialog.set_content_width(560)
+    return dialog
 
 
 class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
@@ -157,12 +167,12 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _show_confirmation(prepared: list[tuple[Any, Any]], errors: list[str]) -> bool:
-        dialog = Gtk.AlertDialog()
-        dialog.set_message("Install RPM packages?")
-        dialog.set_detail(
+        dialog = _message(
+            "Install RPM packages?",
             "DNF5 resolved the following transaction. Nothing has been installed.\n\n"
-            + RpmDropMenuProvider._summary(prepared, errors)
+            + RpmDropMenuProvider._summary(prepared, errors),
         )
+        dialog.set_content_height(440)
         dialog.add_response("cancel", "Cancel")
         if prepared and not errors:
             dialog.add_response("install", "Install")
@@ -185,15 +195,76 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _on_confirm_response(
-        _dialog: Gtk.AlertDialog,
+        _dialog: Adw.AlertDialog,
         response: str,
         prepared: list[tuple[Any, Any]],
     ) -> None:
+        if response != "install":
+            for preview, _info in prepared:
+                RpmDropMenuProvider._close_session(preview)
+            return
+        GLib.idle_add(RpmDropMenuProvider._show_progress, prepared)
         threading.Thread(
             target=RpmDropMenuProvider._execute_worker,
-            args=(prepared if response == "install" else [],),
+            args=(prepared,),
             daemon=True,
         ).start()
+
+    @staticmethod
+    def _show_progress(prepared: list[tuple[Any, Any]]) -> bool:
+        dialog = _message(
+            "Installing packages",
+            "Requesting authorization and preparing the DNF5 transaction…",
+        )
+        dialog.set_content_width(440)
+        dialog.add_response("cancel", "Cancel")
+        dialog.set_response_enabled("cancel", False)
+        dialog.set_close_response("cancel")
+        dialog.set_can_close(False)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+        spinner = Adw.Spinner()
+        spinner.set_halign(Gtk.Align.CENTER)
+        label = Gtk.Label(label="Waiting for DNF5…")
+        label.set_wrap(True)
+        label.set_xalign(0)
+        progress = Gtk.ProgressBar()
+        progress.set_show_text(True)
+        box.append(spinner)
+        box.append(label)
+        box.append(progress)
+        dialog.set_extra_child(box)
+        _present(dialog)
+        RpmDropMenuProvider._progress_dialog = dialog
+        RpmDropMenuProvider._progress_label = label
+        RpmDropMenuProvider._progress_bar = progress
+        return GLib.SOURCE_REMOVE
+
+    @staticmethod
+    def _update_progress(message: str, fraction: float | None) -> bool:
+        label = getattr(RpmDropMenuProvider, "_progress_label", None)
+        bar = getattr(RpmDropMenuProvider, "_progress_bar", None)
+        if label is not None:
+            label.set_text(message)
+        if bar is not None and fraction is not None:
+            bar.set_fraction(fraction)
+            bar.set_text(f"{fraction:.0%}")
+        return GLib.SOURCE_REMOVE
+
+    @staticmethod
+    def _finish_progress() -> bool:
+        dialog = getattr(RpmDropMenuProvider, "_progress_dialog", None)
+        if dialog is not None and dialog in _dialogs:
+            dialog.force_close()
+            _dialogs.remove(dialog)
+        RpmDropMenuProvider._progress_dialog = None
+        RpmDropMenuProvider._progress_label = None
+        RpmDropMenuProvider._progress_bar = None
+        return GLib.SOURCE_REMOVE
 
     @staticmethod
     def _execute_worker(prepared: list[tuple[Any, Any]]) -> None:
@@ -202,7 +273,13 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         installed: list[str] = []
         for preview, _info in prepared:
             try:
-                execute_transaction(preview, state={})
+                execute_transaction(
+                    preview,
+                    state={},
+                    progress_callback=lambda message, fraction: GLib.idle_add(
+                        RpmDropMenuProvider._update_progress, message, fraction
+                    ),
+                )
                 installed.append(preview.package_path.name)
                 history.record(
                     "success",
@@ -214,20 +291,22 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                 history.record("failed", (preview.package_path.name,), str(error))
             finally:
                 RpmDropMenuProvider._close_session(preview)
+        GLib.idle_add(RpmDropMenuProvider._finish_progress)
         GLib.idle_add(RpmDropMenuProvider._show_result, installed, errors)
 
     @staticmethod
     def _show_result(installed: list[str], errors: list[str]) -> bool:
-        dialog = Gtk.AlertDialog()
         if errors:
-            dialog.set_message("Installation did not complete")
             detail = "\n\n".join(errors)
             if installed:
                 detail += f"\n\nInstalled: {', '.join(installed)}"
+            dialog = _message("Installation did not complete", detail)
         else:
-            dialog.set_message("Installation completed")
-            detail = f"Installed: {', '.join(installed)}" if installed else "No packages were installed."
-        dialog.set_detail(detail)
+            detail = (
+                f"Installed: {', '.join(installed)}"
+                if installed else "No packages were installed."
+            )
+            dialog = _message("Installation completed", detail)
         dialog.add_response("close", "Close")
         dialog.set_default_response("close")
         dialog.set_close_response("close")
