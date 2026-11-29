@@ -35,9 +35,9 @@ Requires:       %{name} = %{version}-%{release}
 Requires:       nautilus-python
 
 %description nautilus
-Adds an optional "Inspect with RpmDrop" context-menu action to GNOME Files.
-It passes selected local RPM files to RpmDrop and never starts installation
-directly from the context menu.
+Adds optional "Inspect with RpmDrop" and "Install RPM…" context-menu actions
+to GNOME Files. Inspection opens RpmDrop; installation shows a confirmation
+dialog in Files before installing trusted packages through DNF5.
 
 %prep
 %autosetup -n %{name}-%{version}

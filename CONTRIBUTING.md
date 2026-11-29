@@ -8,7 +8,7 @@ Thanks for helping with RpmDrop.
 - Prefer GTK 4 and libadwaita patterns over custom widgets.
 - Keep package inspection separate from package installation.
 - Never run the GUI as root or invoke privileged commands through a shell.
-- Show users what a transaction will change before asking them to authorize it.
+- Show users what a transaction will change before asking them to authorize it. The optional Files **Install RPM…** action uses an in-Files confirmation dialog; it never installs silently.
 - Treat unknown signature trust as unknown, not as success.
 
 ## Checks
