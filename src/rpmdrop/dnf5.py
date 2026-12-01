@@ -366,8 +366,16 @@ def execute_transaction(
         # call runs on a worker thread. Wait for the signal rather than reading
         # a shared field immediately after the D-Bus method reply.
         if not completion_event.wait(timeout=completion_timeout):
+            # do_transaction() has already returned, so this wait only covers
+            # delivery of the completion signal. If it never arrives the final
+            # state is unknown — the transaction may still have completed —
+            # so flag it instead of letting callers record a plain failure.
+            if state is not None:
+                state["outcome_unknown"] = True
             raise TransactionExecutionError(
-                "DNF5 returned without confirming successful RPM transaction completion."
+                "DNF5 did not confirm the final outcome of the RPM transaction. "
+                "The transaction may still be running or may have completed; "
+                "check the installed packages before trying again."
             )
         if completion_state["success"] is False:
             raise TransactionExecutionError(
@@ -427,6 +435,15 @@ def classify_transaction_error(error: str) -> tuple[str, str, str]:
     """Return a stable category, user-facing title, and explanation."""
     lowered = error.strip().lower()
     categories = (
+        (
+            "outcome-unknown",
+            "Transaction outcome unknown",
+            (
+                "DNF5 did not confirm whether the transaction completed. "
+                "Check the installed packages before trying again."
+            ),
+            ("did not confirm the final outcome",),
+        ),
         (
             "authorization",
             "Authorization denied",

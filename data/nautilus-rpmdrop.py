@@ -278,10 +278,11 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         errors: list[str] = []
         installed: list[str] = []
         for preview, _info in prepared:
+            transaction_state: dict[str, bool] = {}
             try:
                 execute_transaction(
                     preview,
-                    state={},
+                    state=transaction_state,
                     progress_callback=lambda message, fraction: GLib.idle_add(
                         RpmDropMenuProvider._update_progress, message, fraction
                     ),
@@ -292,7 +293,12 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                 )
             except (TransactionExecutionError, OSError) as error:
                 errors.append(f"{preview.package_path.name}: {error}")
-                RpmDropMenuProvider._record_history(history, "failed", preview, str(error))
+                RpmDropMenuProvider._record_history(
+                    history,
+                    "unknown" if transaction_state.get("outcome_unknown") else "failed",
+                    preview,
+                    str(error),
+                )
             finally:
                 RpmDropMenuProvider._close_session(preview)
         GLib.idle_add(RpmDropMenuProvider._finish_progress)

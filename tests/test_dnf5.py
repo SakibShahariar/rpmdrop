@@ -166,12 +166,16 @@ def test_requires_dnf5_completion_confirmation(tmp_path: Path):
     rpm_file = tmp_path / "example.rpm"
     rpm_file.write_bytes(b"rpm")
     fake = FakeDBus(items=[("package", "Install", "User", {}, make_package())])
+    state: dict[str, bool] = {}
     with (
         patch("rpmdrop.dnf5._dbus_module", return_value=fake),
-        pytest.raises(TransactionExecutionError, match="without confirming"),
+        pytest.raises(TransactionExecutionError, match="did not confirm the final outcome"),
     ):
         preview = resolve_local_rpm(rpm_file)
-        execute_transaction(preview, completion_timeout=0.01)
+        execute_transaction(preview, state=state, completion_timeout=0.01)
+    # An unconfirmed outcome is unknown, not a plain failure: callers use this
+    # flag to avoid recording the transaction as "failed" in history.
+    assert state.get("outcome_unknown") is True
 
 
 def test_refuses_execution_when_transaction_changed(tmp_path: Path):
@@ -347,6 +351,10 @@ def test_empty_preview_cannot_be_executed():
         ("File conflicts with an existing package", "package-conflict"),
         ("Nothing provides libexample.so.1", "dependency"),
         ("Unexpected daemon error", "generic"),
+        (
+            "DNF5 did not confirm the final outcome of the RPM transaction.",
+            "outcome-unknown",
+        ),
     ],
 )
 def test_classifies_transaction_failures(message, expected_category):
@@ -379,6 +387,17 @@ def test_install_result_presentation_for_plain_failure():
     )
     assert title == "Dependency error"
     assert "Diagnostic details:\nNothing provides libexample.so.1" in message
+    assert is_error is True
+
+
+def test_install_result_presentation_for_unknown_outcome():
+    title, message, is_error = install_result_presentation(
+        "DNF5 did not confirm the final outcome of the RPM transaction. "
+        "The transaction may still be running or may have completed; "
+        "check the installed packages before trying again."
+    )
+    assert title == "Transaction outcome unknown"
+    assert "did not confirm whether the transaction completed" in message
     assert is_error is True
 
 

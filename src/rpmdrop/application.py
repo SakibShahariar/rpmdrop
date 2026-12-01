@@ -739,6 +739,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
     ) -> bool:
         state = state or {}
         rpm_started = bool(state.get("rpm_transaction_started"))
+        outcome_unknown = bool(state.get("outcome_unknown"))
         preview = self._active_preview
         history_error = None
         failure_category, _failure_title, _failure_summary = (
@@ -755,6 +756,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
             operation_status = (
                 "success" if error is None
                 else "cancelled" if cancelled
+                else "unknown" if outcome_unknown
                 else "authorization-denied" if failure_category == "authorization"
                 else "failed"
             )
