@@ -1,6 +1,6 @@
 # Fedora validation checklist
 
-The GitHub workflow builds the RPM from the tagged `Source0` tarball, checks its file manifest, installs/removes it in an isolated Fedora 44 container, runs unit tests, and smoke-tests GTK startup as an unprivileged user. It also starts a live `dnf5daemon-server` and executes a real local-RPM transaction as an unprivileged user with a Polkit rule that authorizes the test account. It does not exercise an interactive desktop Polkit authentication agent.
+The GitHub workflow builds the RPM from a tarball archived from the checked-out source, checks its file manifest, installs/removes it in an isolated Fedora 44 container, runs unit tests, and smoke-tests GTK startup as an unprivileged user. It also starts a live `dnf5daemon-server` and executes a real local-RPM transaction as an unprivileged user with a Polkit rule that authorizes the test account. It does not exercise an interactive desktop Polkit authentication agent.
 
 Before calling RpmDrop ready for normal use, validate these paths on a disposable Fedora 44 system or VM.
 
