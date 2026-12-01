@@ -55,10 +55,12 @@ def main() -> None:
         FakeFileInfo("/tmp/not-a-package.txt"),
     ]
     menu_items = provider.get_file_items(selected)
-    if len(menu_items) != 1:
-        raise SystemExit("The Nautilus provider did not create exactly one menu item.")
-    if menu_items[0].get_property("label") != "Inspect with RpmDrop":
-        raise SystemExit("The Nautilus context-menu label is incorrect.")
+    labels = [item.get_property("label") for item in menu_items]
+    if labels != ["Inspect with RpmDrop", "Install RPM…"]:
+        raise SystemExit(
+            "The Nautilus provider did not create the expected menu items: "
+            f"{labels}"
+        )
 
     app_info = MagicMock()
     fake_gio = SimpleNamespace(
