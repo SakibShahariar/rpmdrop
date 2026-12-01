@@ -10,6 +10,7 @@ Two actions are offered for local RPM files:
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
@@ -37,7 +38,7 @@ try:
         resolve_local_rpm,
     )
     from rpmdrop.history import HistoryStore
-    from rpmdrop.package import inspect_package
+    from rpmdrop.package import PackageInspectionError, inspect_package
 except ImportError:  # pragma: no cover - depends on the runtime installation
     INSTALL_AVAILABLE = False
 else:
@@ -133,7 +134,12 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                     expected_fingerprint=info.fingerprint,
                 )
                 prepared.append((preview, info))
-            except (TransactionExecutionError, TransactionResolutionError, OSError) as error:
+            except (
+                PackageInspectionError,
+                TransactionExecutionError,
+                TransactionResolutionError,
+                OSError,
+            ) as error:
                 errors.append(f"{Path(path).name}: {error}")
                 if preview is not None:
                     RpmDropMenuProvider._close_session(preview)
@@ -281,18 +287,26 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                     ),
                 )
                 installed.append(preview.package_path.name)
-                history.record(
-                    "success",
-                    (preview.package_path.name,),
-                    "Installed from Files with confirmation",
+                RpmDropMenuProvider._record_history(
+                    history, "success", preview, "Installed from Files with confirmation"
                 )
             except (TransactionExecutionError, OSError) as error:
                 errors.append(f"{preview.package_path.name}: {error}")
-                history.record("failed", (preview.package_path.name,), str(error))
+                RpmDropMenuProvider._record_history(history, "failed", preview, str(error))
             finally:
                 RpmDropMenuProvider._close_session(preview)
         GLib.idle_add(RpmDropMenuProvider._finish_progress)
         GLib.idle_add(RpmDropMenuProvider._show_result, installed, errors)
+
+    @staticmethod
+    def _record_history(
+        history: HistoryStore, status: str, preview: Any, detail: str
+    ) -> None:
+        """Best-effort history write; a store failure must not abort installs."""
+        try:
+            history.record(status, (preview.package_path.name,), detail)
+        except (OSError, ValueError, sqlite3.Error):
+            pass
 
     @staticmethod
     def _show_result(installed: list[str], errors: list[str]) -> bool:
