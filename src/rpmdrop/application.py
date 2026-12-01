@@ -225,7 +225,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
 
         try:
             records = self.history_store.list_recent()
-        except (OSError, sqlite3.Error) as error:
+        except (OSError, sqlite3.Error, ValueError) as error:
             records = ()
             message = f"Could not read local history: {error}"
         else:
@@ -459,7 +459,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
     def _show_transaction_preview(self, preview: TransactionPreview) -> None:
         dialog = Adw.AlertDialog.new(
             "Transaction Preview",
-            f"Selected RPM: {preview.package_path.name}\n"
+            f"Selected RPM: {_markup_safe(preview.package_path.name)}\n"
             "Review the changes DNF5 resolved. Nothing has been installed.",
         )
         dialog.set_content_width(560)

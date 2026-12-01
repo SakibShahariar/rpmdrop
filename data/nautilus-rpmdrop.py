@@ -154,21 +154,27 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _summary(prepared: list[tuple[Any, Any]], errors: list[str]) -> str:
+        # The dialog body parses Pango markup, so every package- or
+        # daemon-controlled value is escaped before interpolation.
+        escape = GLib.markup_escape_text
         lines: list[str] = []
         for preview, info in prepared:
-            lines.append(f"Selected RPM: {preview.package_path.name}")
-            lines.append(f"Signature: {info.signature.summary}")
+            lines.append(f"Selected RPM: {escape(preview.package_path.name)}")
+            lines.append(f"Signature: {escape(info.signature.summary)}")
             for item in preview.items:
                 lines.append(
-                    f"  {item.action} {item.name}-{item.version}-{item.release}."
-                    f"{item.architecture} [{item.reason}]"
+                    f"  {escape(item.action)} {escape(item.name)}-{escape(item.version)}-"
+                    f"{escape(item.release)}.{escape(item.architecture)} "
+                    f"[{escape(item.reason)}]"
                 )
             if preview.warnings:
-                lines.extend(f"  Warning: {warning}" for warning in preview.warnings)
+                lines.extend(
+                    f"  Warning: {escape(warning)}" for warning in preview.warnings
+                )
             lines.append("")
         if errors:
             lines.append("Not available for installation:")
-            lines.extend(f"  {error}" for error in errors)
+            lines.extend(f"  {escape(error)}" for error in errors)
         return "\n".join(lines).strip()
 
     @staticmethod
@@ -316,14 +322,15 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _show_result(installed: list[str], errors: list[str]) -> bool:
+        escape = GLib.markup_escape_text
         if errors:
-            detail = "\n\n".join(errors)
+            detail = "\n\n".join(escape(error) for error in errors)
             if installed:
-                detail += f"\n\nInstalled: {', '.join(installed)}"
+                detail += f"\n\nInstalled: {', '.join(escape(name) for name in installed)}"
             dialog = _message("Installation did not complete", detail)
         else:
             detail = (
-                f"Installed: {', '.join(installed)}"
+                f"Installed: {', '.join(escape(name) for name in installed)}"
                 if installed else "No packages were installed."
             )
             dialog = _message("Installation completed", detail)
