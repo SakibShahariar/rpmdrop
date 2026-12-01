@@ -1,7 +1,7 @@
 %global forgeurl https://github.com/SakibShahariar/rpmdrop
 
 Name:           rpmdrop
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Native GNOME application for inspecting local RPM packages
 License:        GPL-3.0-or-later
@@ -76,5 +76,9 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %{_datadir}/nautilus-python/extensions/nautilus-rpmdrop.py
 
 %changelog
+* Tue Dec 01 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
+- Add Nautilus "Install RPM..." action for trusted packages.
+- Fix install-failure reporting, signature classification precedence,
+  and transaction outcome-unknown handling.
 * Mon Nov 16 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.1.0-1
 - Initial Fedora package.

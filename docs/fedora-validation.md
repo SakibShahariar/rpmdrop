@@ -11,7 +11,7 @@ Before calling RpmDrop ready for normal use, validate these paths on a disposabl
 Install the runtime integration packages:
 
 ```sh
-sudo dnf install ./rpmdrop-0.1.0-1.fc44.noarch.rpm ./rpmdrop-nautilus-0.1.0-1.fc44.noarch.rpm
+sudo dnf install ./rpmdrop-0.2.0-1.fc44.noarch.rpm ./rpmdrop-nautilus-0.2.0-1.fc44.noarch.rpm
 ```
 
 Confirm that the DNF5 daemon service is available:
