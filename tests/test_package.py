@@ -174,6 +174,52 @@ def test_failed_signature_and_digest_checks_are_distinct(
     assert result.status == status
 
 
+@pytest.mark.parametrize(
+    ("output", "status"),
+    [
+        (
+            (
+                "Header V4 RSA/SHA256 Signature, key ID 1234: NOKEY\n"
+                "Header SHA256 digest: BAD (Expected abc != def)\n"
+                "Payload SHA256 digest: BAD (Expected abc != def)"
+            ),
+            "digest-failed",
+        ),
+        (
+            (
+                "Header V4 RSA/SHA256 Signature, key ID 1234: NOKEY\n"
+                "Header SHA256 digest: OK\n"
+                "V4 RSA/SHA256 Signature: BAD"
+            ),
+            "signature-failed",
+        ),
+    ],
+)
+@patch("rpmdrop.package.shutil.which", return_value="/usr/bin/rpmkeys")
+@patch("rpmdrop.package._run")
+def test_failed_checks_take_precedence_over_unknown_key(
+    mock_run, _which, tmp_path, output, status
+):
+    mock_run.return_value = subprocess.CompletedProcess([], 1, output, "")
+    result = inspect_signature(tmp_path / "corrupt-unknown-key.rpm")
+    assert result.status == status
+
+
+@patch("rpmdrop.package.shutil.which", return_value="/usr/bin/rpmkeys")
+@patch("rpmdrop.package._run")
+def test_unknown_key_with_passing_digests_stays_unknown_key(mock_run, _which, tmp_path):
+    mock_run.return_value = subprocess.CompletedProcess(
+        [],
+        1,
+        "Header V4 RSA/SHA256 Signature, key ID 1234: NOKEY\n"
+        "Header SHA256 digest: OK\n"
+        "Payload SHA256 digest: OK",
+        "",
+    )
+    result = inspect_signature(tmp_path / "unknown-key.rpm")
+    assert result.status == "unknown-key"
+
+
 @patch("rpmdrop.package.shutil.which", return_value=None)
 def test_reports_unavailable_signature_tool(_which, tmp_path):
     result = inspect_signature(tmp_path / "unknown.rpm")

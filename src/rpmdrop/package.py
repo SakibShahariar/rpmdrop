@@ -196,14 +196,10 @@ def inspect_signature(package_path: Path) -> SignatureInfo:
     output = (result.stdout + result.stderr).strip()
     lowered = output.lower()
 
-    if "nokey" in lowered or "not trusted" in lowered or "nottrusted" in lowered:
-        return SignatureInfo(
-            "unknown-key",
-            "Signed with an unknown or untrusted key",
-            "The signing key is missing or not trusted by the RPM key database. Verify "
-            "the publisher and key fingerprint independently before considering installation.",
-            output,
-        )
+    # Failure checks run before the unknown-key check: rpmkeys reports one line
+    # per check, so a corrupted package signed with an unimported key produces
+    # both a NOKEY line and a BAD line. A failed digest or signature must win,
+    # otherwise such a package would pass as merely unknown-key (installable).
     if any(marker in lowered for marker in (
         "bad signature", "signatures bad", "signatures not ok", "signature not ok",
         "signature verification failed",
@@ -228,6 +224,14 @@ def inspect_signature(package_path: Path) -> SignatureInfo:
             "digest-failed",
             "Package digest verification failed",
             "The package contents may be corrupted or altered. Do not install this package.",
+            output,
+        )
+    if "nokey" in lowered or "not trusted" in lowered or "nottrusted" in lowered:
+        return SignatureInfo(
+            "unknown-key",
+            "Signed with an unknown or untrusted key",
+            "The signing key is missing or not trusted by the RPM key database. Verify "
+            "the publisher and key fingerprint independently before considering installation.",
             output,
         )
     if result.returncode != 0:
