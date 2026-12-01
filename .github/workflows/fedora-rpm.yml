@@ -22,22 +22,16 @@ jobs:
             dbus-daemon polkit xorg-x11-server-Xvfb
 
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Prepare RPM build tree from the declared Source0
+      - name: Prepare RPM build tree from the checkout
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           mkdir -p "$HOME/rpmbuild"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
           version=$(rpmspec --parse packaging/rpmdrop.spec | awk '/^Version:/ {print $2; exit}')
-          source_url=$(rpmspec --parse packaging/rpmdrop.spec | awk '/^Source0:/ {print $2; exit}')
           test -n "$version"
-          test -n "$source_url"
-          python3 - "$source_url" "$HOME/rpmbuild/SOURCES/v${version}.tar.gz" <<'PY'
-          import sys
-          import urllib.request
-
-          urllib.request.urlretrieve(sys.argv[1], sys.argv[2])
-          PY
+          git archive --format=tar.gz --prefix="rpmdrop-${version}/" \
+            -o "$HOME/rpmbuild/SOURCES/v${version}.tar.gz" HEAD
           cp packaging/rpmdrop.spec "$HOME/rpmbuild/SPECS/"
 
       - name: Build Fedora RPM
@@ -120,8 +114,10 @@ jobs:
 
       - name: Verify RPM artifacts and optional Nautilus integration
         run: |
-          rpm_file=$(find "$HOME/rpmbuild/RPMS/noarch" -name "rpmdrop-0.1.0-1*.noarch.rpm" -print -quit)
-          nautilus_rpm=$(find "$HOME/rpmbuild/RPMS/noarch" -name "rpmdrop-nautilus-0.1.0-1*.noarch.rpm" -print -quit)
+          version=$(rpmspec --parse packaging/rpmdrop.spec | awk '/^Version:/ {print $2; exit}')
+          test -n "$version"
+          rpm_file=$(find "$HOME/rpmbuild/RPMS/noarch" -name "rpmdrop-${version}-1*.noarch.rpm" -print -quit)
+          nautilus_rpm=$(find "$HOME/rpmbuild/RPMS/noarch" -name "rpmdrop-nautilus-${version}-1*.noarch.rpm" -print -quit)
           test -n "$rpm_file"
           test -n "$nautilus_rpm"
           rpm -qpl "$rpm_file"
