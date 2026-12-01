@@ -13,6 +13,7 @@ from rpmdrop.dnf5 import (
     classify_transaction_error,
     close_session,
     execute_transaction,
+    install_result_presentation,
     resolve_local_rpm,
 )
 from rpmdrop.package import PackageInspectionError
@@ -353,6 +354,60 @@ def test_classifies_transaction_failures(message, expected_category):
     assert category == expected_category
     assert title
     assert explanation
+
+
+def test_install_result_presentation_for_success():
+    title, message, is_error = install_result_presentation(None)
+    assert title == "Installation completed"
+    assert "confirmed" in message
+    assert is_error is False
+
+
+def test_install_result_presentation_for_cancellation():
+    title, _message, is_error = install_result_presentation(
+        "cancelled by user", cancelled=True
+    )
+    assert title == "Installation cancelled"
+    assert is_error is False
+
+
+def test_install_result_presentation_for_plain_failure():
+    # Regression test: a plain failure (no cancellation involved) must produce
+    # an error dialog payload, not fall through with an unbound message.
+    title, message, is_error = install_result_presentation(
+        "Nothing provides libexample.so.1"
+    )
+    assert title == "Dependency error"
+    assert "Diagnostic details:\nNothing provides libexample.so.1" in message
+    assert is_error is True
+
+
+def test_install_result_presentation_for_authorization_denial():
+    title, _message, is_error = install_result_presentation(
+        "NotAuthorized: PolicyKit denied request"
+    )
+    assert title == "Authorization denied"
+    assert is_error is True
+
+
+def test_install_result_presentation_for_cancel_after_rpm_started():
+    title, message, is_error = install_result_presentation(
+        "Unexpected daemon error", cancel_after_rpm_started=True
+    )
+    assert title == "Installation failed"
+    assert message.startswith("Cancellation was requested after the RPM transaction")
+    assert is_error is True
+
+
+def test_install_result_presentation_appends_history_error():
+    _title, message, _is_error = install_result_presentation(
+        None, history_error="disk full"
+    )
+    assert message.endswith("History could not be saved: disk full")
+    _title, message, _is_error = install_result_presentation(
+        "Unexpected daemon error", history_error="disk full"
+    )
+    assert message.endswith("History could not be saved: disk full")
 
 
 

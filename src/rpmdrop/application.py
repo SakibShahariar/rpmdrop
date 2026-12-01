@@ -22,6 +22,7 @@ from rpmdrop.dnf5 import (
     classify_transaction_error,
     close_session,
     execute_transaction,
+    install_result_presentation,
     resolve_local_rpm,
 )
 from rpmdrop.history import HistoryStore
@@ -740,7 +741,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         rpm_started = bool(state.get("rpm_transaction_started"))
         preview = self._active_preview
         history_error = None
-        failure_category, failure_title, failure_summary = (
+        failure_category, _failure_title, _failure_summary = (
             classify_transaction_error(error) if error else ("", "", "")
         )
         # A cancel request is only a known outcome when DNF5 had not started
@@ -781,37 +782,17 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.preview_button.set_sensitive(True)
         if error is None:
             self.status.set_text("Installation completed successfully.")
-            message = "The DNF5 daemon confirmed that the package transaction completed."
         elif cancelled:
             self.status.set_text("Cancellation requested.")
-            message = (
-                "The cancellation was requested and DNF5 did not confirm a completed "
-                "RPM transaction. Check the installed packages before trying again."
-            )
-        elif self._cancel_confirmed and rpm_started:
-            self.status.set_text("Installation did not complete.")
-            details = (
-                "Cancellation was requested after the RPM transaction had started. "
-                "DNF5 cannot cancel that phase; the transaction result below is authoritative.\n\n"
-                f"{failure_summary}\n\nDiagnostic details:\n{error}"
-            )
-            if history_error:
-                details += f"\n\nHistory could not be saved: {history_error}"
-            self._show_install_result(failure_title, details, True)
-            self._cancel_confirmed = False
-            self._transaction_state = {}
-            self._flush_deferred_paths()
-            return GLib.SOURCE_REMOVE
         else:
             self.status.set_text("Installation did not complete.")
-            details = f"{failure_summary}\n\nDiagnostic details:\n{error}"
-        if history_error:
-            message += f"\n\nHistory could not be saved: {history_error}"
-        self._show_install_result(
-            "Installation completed" if error is None else "Installation cancelled",
-            message,
-            False,
+        title, message, is_error = install_result_presentation(
+            error,
+            cancelled=cancelled,
+            cancel_after_rpm_started=self._cancel_confirmed and rpm_started,
+            history_error=history_error,
         )
+        self._show_install_result(title, message, is_error)
         self._cancel_confirmed = False
         self._transaction_state = {}
         self._flush_deferred_paths()

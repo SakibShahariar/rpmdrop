@@ -504,3 +504,43 @@ def classify_transaction_error(error: str) -> tuple[str, str, str]:
             "Review the diagnostic details below."
         ),
     )
+
+
+def install_result_presentation(
+    error: str | None,
+    *,
+    cancelled: bool = False,
+    cancel_after_rpm_started: bool = False,
+    history_error: str | None = None,
+) -> tuple[str, str, bool]:
+    """Return the result dialog's (title, message, is_error) for a finished install.
+
+    Pure presentation logic for the window's installation-finished callback,
+    kept here so every outcome — including a plain transaction failure — is
+    covered by unit tests instead of only by the GTK smoke test.
+    """
+    if error is None:
+        title = "Installation completed"
+        message = "The DNF5 daemon confirmed that the package transaction completed."
+        is_error = False
+    elif cancelled:
+        title = "Installation cancelled"
+        message = (
+            "The cancellation was requested and DNF5 did not confirm a completed "
+            "RPM transaction. Check the installed packages before trying again."
+        )
+        is_error = False
+    else:
+        _category, title, summary = classify_transaction_error(error)
+        if cancel_after_rpm_started:
+            message = (
+                "Cancellation was requested after the RPM transaction had started. "
+                "DNF5 cannot cancel that phase; the transaction result below is "
+                f"authoritative.\n\n{summary}\n\nDiagnostic details:\n{error}"
+            )
+        else:
+            message = f"{summary}\n\nDiagnostic details:\n{error}"
+        is_error = True
+    if history_error:
+        message += f"\n\nHistory could not be saved: {history_error}"
+    return title, message, is_error
