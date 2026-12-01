@@ -58,7 +58,13 @@ class HistoryStore:
         packages: tuple[str, ...] | list[str],
         details: str = "",
     ) -> None:
-        if status not in {"success", "failed", "cancelled", "authorization-denied"}:
+        if status not in {
+            "success",
+            "failed",
+            "cancelled",
+            "authorization-denied",
+            "unknown",
+        }:
             raise ValueError(f"Unsupported operation status: {status}")
         package_list = tuple(str(package) for package in packages)
         with closing(self._connect()) as connection, connection:
@@ -83,7 +89,7 @@ class HistoryStore:
                 """
             )
 
-    def list_recent(self, limit: int = 50) -> tuple[OperationRecord, ...]:
+    def list_recent(self, limit: int = 100) -> tuple[OperationRecord, ...]:
         bounded_limit = max(1, min(int(limit), 100))
         with closing(self._connect()) as connection:
             rows = connection.execute(
@@ -97,12 +103,20 @@ class HistoryStore:
             ).fetchall()
         records = []
         for row_id, timestamp, status, packages_json, details in rows:
+            try:
+                packages = json.loads(packages_json)
+                created_at = datetime.fromisoformat(timestamp)
+            except (TypeError, ValueError):
+                # Skip a damaged row instead of breaking the whole history view.
+                continue
+            if not isinstance(packages, list):
+                continue
             records.append(
                 OperationRecord(
                     id=int(row_id),
-                    created_at=datetime.fromisoformat(timestamp),
+                    created_at=created_at,
                     status=str(status),
-                    packages=tuple(json.loads(packages_json)),
+                    packages=tuple(str(package) for package in packages),
                     details=str(details),
                 )
             )
