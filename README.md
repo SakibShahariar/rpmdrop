@@ -7,7 +7,7 @@ RpmDrop is a focused local-package installer for Fedora and other DNF5-based RPM
 ## Current implementation
 
 - Open local RPM files from the application, drag and drop them into the window, or use desktop **Open With**.
-- Optionally install the `rpmdrop-nautilus` subpackage to add **Inspect with RpmDrop** and **Install RPM…** to GNOME Files for one or multiple selected RPMs. Install RPM… shows a confirmation dialog inside Files and only accepts trusted signatures; it does not open the RpmDrop window. Use Inspect for unsigned or unknown-key packages. Remove the subpackage to disable both context-menu actions without removing RpmDrop.
+- Optionally install the `rpmdrop-nautilus` subpackage to add **Inspect with RpmDrop** and **Install RPM…** to GNOME Files. Inspect supports one or multiple selected RPMs; Install RPM… is offered only when exactly one RPM is selected, preventing several independent transactions from being mistaken for one atomic operation. It shows a confirmation dialog inside Files and only accepts trusted signatures; it does not open the RpmDrop window. Use Inspect for unsigned or unknown-key packages. Remove the subpackage to disable both context-menu actions without removing RpmDrop.
 - Inspect package metadata, including version, architecture, vendor, packager, license, summary, and description.
 - Review the package's declared RPM requirements and provided capabilities, separately from DNF5's resolved transaction.
 - See distinct trusted, unsigned, unknown-key, digest-failure, signature-failure, and unavailable verification states with explanations.
