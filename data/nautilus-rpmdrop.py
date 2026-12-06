@@ -151,12 +151,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                     expected_fingerprint=info.fingerprint,
                 )
                 prepared.append((preview, info))
-            except (
-                PackageInspectionError,
-                TransactionExecutionError,
-                TransactionResolutionError,
-                OSError,
-            ) as error:
+            except Exception as error:  # noqa: BLE001 - report every worker failure
                 errors.append(f"{Path(path).name}: {error}")
                 if preview is not None:
                     RpmDropMenuProvider._close_session(preview)
@@ -343,7 +338,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                 RpmDropMenuProvider._record_history(
                     history, "success", preview, "Installed from Files with confirmation"
                 )
-            except (TransactionExecutionError, OSError) as error:
+            except Exception as error:  # noqa: BLE001 - keep the worker and lock recoverable
                 errors.append(f"{preview.package_path.name}: {error}")
                 RpmDropMenuProvider._record_history(
                     history,
