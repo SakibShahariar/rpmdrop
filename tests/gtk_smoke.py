@@ -137,10 +137,13 @@ def main() -> None:
     assert not install_dialog.get_can_close()
     assert install_dialog.get_response_enabled("cancel")
     assert isinstance(window._install_spinner, Adw.Spinner)
+    assert window._on_close_request(window) is True
+    assert "still running" in window._install_status.get_text()
     # Detach first: force_close() re-emits the "cancel" response, and the
     # cancel handler must not run against a detached dialog.
     window._install_dialog = None
     window._active_preview = None
+    assert window._on_close_request(window) is False
     install_dialog.force_close()
     assert pump_until(lambda: install_dialog.get_root() is None)
     window._install_status = None
