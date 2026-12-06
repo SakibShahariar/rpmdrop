@@ -85,6 +85,10 @@ def inspect_package(package_path: str | Path) -> PackageInfo:
     if rpm is None:
         raise PackageInspectionError("The 'rpm' command is not installed.")
 
+    # Capture the bytes before querying metadata/signatures.  A second hash at
+    # the end prevents metadata from one file version being paired with the
+    # fingerprint of a replacement that appeared during inspection.
+    initial_fingerprint = file_fingerprint(path)
     result = _run([rpm, "-qp", "--queryformat", _QUERY_FORMAT, str(path)])
     if result.returncode != 0:
         raise PackageInspectionError(result.stderr.strip() or "rpm could not read this package.")
@@ -120,6 +124,12 @@ def inspect_package(package_path: str | Path) -> PackageInfo:
             if line.strip()
         )
 
+    final_fingerprint = file_fingerprint(path)
+    if final_fingerprint != initial_fingerprint:
+        raise PackageInspectionError(
+            "The RPM file changed while it was being inspected. Try inspecting it again."
+        )
+
     return PackageInfo(
         path=path, name=fields[0] or "Unknown", version=fields[1] or "Unknown",
         release=fields[2] or "Unknown", architecture=fields[3] or "Unknown",
@@ -131,7 +141,7 @@ def inspect_package(package_path: str | Path) -> PackageInfo:
         provides=provides,
         requirements_error=requirements_error,
         provides_error=provides_error,
-        fingerprint=file_fingerprint(path),
+        fingerprint=initial_fingerprint,
     )
 
 
