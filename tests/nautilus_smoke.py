@@ -56,11 +56,16 @@ def main() -> None:
     ]
     menu_items = provider.get_file_items(selected)
     labels = [item.get_property("label") for item in menu_items]
-    if labels != ["Inspect with RpmDrop", "Install RPM…"]:
+    if labels != ["Inspect with RpmDrop"]:
         raise SystemExit(
-            "The Nautilus provider did not create the expected menu items: "
+            "Multi-selection must not expose independent RPM install transactions: "
             f"{labels}"
         )
+
+    single_selection = provider.get_file_items([selected[0]])
+    single_labels = [item.get_property("label") for item in single_selection]
+    if single_labels != ["Inspect with RpmDrop", "Install RPM…"]:
+        raise SystemExit(f"Single-selection menu items are incorrect: {single_labels}")
 
     app_info = MagicMock()
     fake_gio = SimpleNamespace(
