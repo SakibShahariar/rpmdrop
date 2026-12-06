@@ -320,7 +320,10 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _execute_worker(prepared: list[tuple[Any, Any]]) -> None:
-        history = HistoryStore()
+        try:
+            history = HistoryStore()
+        except Exception:  # noqa: BLE001 - history is best effort, never block installs
+            history = None
         errors: list[str] = []
         installed: list[str] = []
         for preview, _info in prepared:
@@ -349,14 +352,14 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                 RpmDropMenuProvider._close_session(preview)
         GLib.idle_add(RpmDropMenuProvider._finish_progress)
         GLib.idle_add(RpmDropMenuProvider._show_result, installed, errors)
-        if _install_lock.locked():
-            _install_lock.release()
 
     @staticmethod
     def _record_history(
-        history: HistoryStore, status: str, preview: Any, detail: str
+        history: HistoryStore | None, status: str, preview: Any, detail: str
     ) -> None:
         """Best-effort history write; a store failure must not abort installs."""
+        if history is None:
+            return
         try:
             history.record(status, (preview.package_path.name,), detail)
         except (OSError, ValueError, sqlite3.Error):
@@ -380,4 +383,9 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         dialog.set_default_response("close")
         dialog.set_close_response("close")
         _present(dialog)
+        # Keep the serialization guard until both progress UI cleanup and the
+        # result surface have run; otherwise a fast second click can replace
+        # the shared progress-dialog references.
+        if _install_lock.locked():
+            _install_lock.release()
         return GLib.SOURCE_REMOVE
