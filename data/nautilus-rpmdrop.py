@@ -266,7 +266,8 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
     def _show_progress(prepared: list[tuple[Any, Any]]) -> bool:
         dialog = _message(
             "Installing packages",
-            "Requesting authorization and preparing the DNF5 transaction…",
+            "Installing through DNF5. This Files action cannot cancel an active operation; "
+            "please wait for the result.",
         )
         dialog.set_content_width(440)
         # DNF5 does not provide a reliable cancellation contract for this
