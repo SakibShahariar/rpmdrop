@@ -45,6 +45,7 @@ else:
     INSTALL_AVAILABLE = True
 
 _dialogs: list[Adw.AlertDialog] = []
+_install_lock = threading.Lock()
 
 
 def _present(dialog: Adw.AlertDialog) -> None:
@@ -84,7 +85,10 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         inspect_item.connect("activate", self._on_activate, rpm_files)
 
         items = [inspect_item]
-        if INSTALL_AVAILABLE:
+        # The DNF5 adapter currently owns one local RPM per session. Do not
+        # expose a multi-select install action that would become several
+        # independent, partially successful transactions.
+        if INSTALL_AVAILABLE and len(rpm_files) == 1:
             install_item = Nautilus.MenuItem(
                 name="RpmDrop::install",
                 label="Install RPM…",
@@ -108,11 +112,24 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
     def _on_install(_menu_item, paths: list[str]) -> None:
         if not paths:
             return
-        threading.Thread(
-            target=RpmDropMenuProvider._prepare_worker,
-            args=(list(paths),),
-            daemon=True,
-        ).start()
+        if not _install_lock.acquire(blocking=False):
+            dialog = _message(
+                "Installation already running",
+                "Wait for the current RpmDrop installation to finish before starting another one.",
+            )
+            dialog.add_response("close", "Close")
+            dialog.set_close_response("close")
+            _present(dialog)
+            return
+        try:
+            threading.Thread(
+                target=RpmDropMenuProvider._prepare_worker,
+                args=(list(paths),),
+                daemon=True,
+            ).start()
+        except Exception:
+            _install_lock.release()
+            raise
 
     @staticmethod
     def _prepare_worker(paths: list[str]) -> None:
@@ -158,6 +175,23 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         # daemon-controlled value is escaped before interpolation.
         escape = GLib.markup_escape_text
         lines: list[str] = []
+        removal_actions = {"remove", "erase", "obsolete", "obsoleted", "replaced"}
+        removals = [
+            item
+            for preview, _info in prepared
+            for item in preview.items
+            if item.action.lower() in removal_actions
+        ]
+        if removals:
+            lines.append(
+                f"IMPORTANT: this transaction removes {len(removals)} installed package(s):"
+            )
+            lines.extend(
+                f"  REMOVE {escape(item.name)}-{escape(item.version)}-"
+                f"{escape(item.release)}.{escape(item.architecture)}"
+                for item in removals
+            )
+            lines.append("")
         for preview, info in prepared:
             lines.append(f"Selected RPM: {escape(preview.package_path.name)}")
             lines.append(f"Signature: {escape(info.signature.summary)}")
@@ -190,8 +224,18 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             dialog.add_response("install", "Install")
             dialog.set_default_response("cancel")
             dialog.set_response_enabled("install", False)
+            removal_count = sum(
+                item.action.lower() in {"remove", "erase", "obsolete", "obsoleted", "replaced"}
+                for preview, _info in prepared
+                for item in preview.items
+            )
             acknowledgement = Gtk.CheckButton(
-                label="I reviewed these changes and want to install the packages."
+                label=(
+                    f"I understand that {removal_count} installed package(s) will be removed, "
+                    "and want to continue."
+                    if removal_count
+                    else "I reviewed these changes and want to install the packages."
+                )
             )
             dialog.set_extra_child(acknowledgement)
             acknowledgement.connect(
@@ -214,6 +258,8 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         if response != "install":
             for preview, _info in prepared:
                 RpmDropMenuProvider._close_session(preview)
+            if _install_lock.locked():
+                _install_lock.release()
             return
         GLib.idle_add(RpmDropMenuProvider._show_progress, prepared)
         threading.Thread(
@@ -229,9 +275,9 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             "Requesting authorization and preparing the DNF5 transaction…",
         )
         dialog.set_content_width(440)
-        dialog.add_response("cancel", "Cancel")
-        dialog.set_response_enabled("cancel", False)
-        dialog.set_close_response("cancel")
+        # DNF5 does not provide a reliable cancellation contract for this
+        # Files integration. Avoid presenting a disabled Cancel button as if
+        # cancellation were available; keep the progress surface until outcome.
         dialog.set_can_close(False)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -309,6 +355,8 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                 RpmDropMenuProvider._close_session(preview)
         GLib.idle_add(RpmDropMenuProvider._finish_progress)
         GLib.idle_add(RpmDropMenuProvider._show_result, installed, errors)
+        if _install_lock.locked():
+            _install_lock.release()
 
     @staticmethod
     def _record_history(
