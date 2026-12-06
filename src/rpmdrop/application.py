@@ -68,6 +68,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self._install_progress: Gtk.ProgressBar | None = None
         self._cancel_confirmed = False
         self.history_store = HistoryStore()
+        self.connect("close-request", self._on_close_request)
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.set_content(outer)
@@ -187,6 +188,16 @@ class RpmDropWindow(Adw.ApplicationWindow):
         footer.add_css_class("dim-label")
         footer.add_css_class("caption")
         content.append(footer)
+
+    def _on_close_request(self, _window: Gtk.Window) -> bool:
+        """Keep the window alive until an active DNF5 transaction is reported."""
+        if self._active_preview is not None:
+            self._set_install_status(
+                "Installation is still running. Wait for DNF5 to report the outcome "
+                "before closing RpmDrop."
+            )
+            return True
+        return False
 
     def _clear_details(self) -> None:
         for row in self._rows:
