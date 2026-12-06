@@ -299,3 +299,26 @@ def test_identity_check_rejects_changed_file(mock_signature, tmp_path: Path):
     rpm.write_bytes(b"replaced")
     with pytest.raises(PackageInspectionError, match="file changed"):
         verify_package_identity(rpm, expected, fingerprint)
+
+
+@patch("rpmdrop.package.shutil.which", return_value="/usr/bin/rpm")
+@patch("rpmdrop.package._run")
+def test_rejects_rpm_replaced_during_inspection(mock_run, _which, tmp_path: Path):
+    rpm_file = tmp_path / "changing.rpm"
+    rpm_file.write_bytes(b"original")
+    metadata = "sample\x1f1\x1f1\x1fx86_64\x1fsummary\x1fdescription\x1fvendor\x1fpackager\x1fMIT"
+
+    def replace_after_metadata(command):
+        if "--provides" in command:
+            rpm_file.write_bytes(b"replacement")
+        return subprocess.CompletedProcess(command, 0, metadata if "--queryformat" in command else "", "")
+
+    mock_run.side_effect = replace_after_metadata
+    with (
+        patch(
+            "rpmdrop.package.inspect_signature",
+            return_value=SignatureInfo("trusted", "Trusted", "Verified.", ""),
+        ),
+        pytest.raises(PackageInspectionError, match="changed while it was being inspected"),
+    ):
+        inspect_package(rpm_file)
