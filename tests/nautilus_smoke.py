@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -11,6 +12,8 @@ import gi
 
 gi.require_version("Nautilus", "4.1")
 from gi.repository import Gio
+
+from rpmdrop.package import PackageInspectionError
 
 
 class FakeFileInfo:
@@ -88,6 +91,76 @@ def main() -> None:
         Gio.AppInfoCreateFlags.NONE,
     )
     app_info.launch.assert_called_once_with(locations, None)
+
+    # Corrupt RPM inspection must be surfaced through the Files confirmation
+    # path instead of disappearing in the background worker.
+    scheduled = []
+
+    def capture_idle(callback, *args):
+        scheduled.append((callback, args))
+        return 1
+
+    with (
+        patch.object(
+            module,
+            "inspect_package",
+            side_effect=PackageInspectionError("corrupt RPM fixture"),
+        ),
+        patch.object(module.GLib, "idle_add", side_effect=capture_idle),
+    ):
+        module.RpmDropMenuProvider._prepare_worker(["/tmp/corrupt.rpm"])
+
+    assert len(scheduled) == 1
+    callback, args = scheduled[0]
+    assert callback == module.RpmDropMenuProvider._show_confirmation
+    assert args[0] == []
+    assert "corrupt RPM fixture" in args[1][0]
+
+    # A locked/broken history database must not prevent the result path or
+    # leak the DNF5 session after an install attempt.
+    history = MagicMock()
+    history.record.side_effect = sqlite3.OperationalError("database is locked")
+    preview = SimpleNamespace(package_path=Path("/tmp/example.rpm"))
+    module.RpmDropMenuProvider._record_history(
+        history, "success", preview, "smoke test"
+    )
+
+    # The warning summary must explicitly call out removals, not bury them in
+    # the ordinary transaction action list.
+    removal = SimpleNamespace(
+        action="Remove",
+        name="old-library",
+        version="1.0",
+        release="2.fc44",
+        architecture="x86_64",
+        reason="Dependency",
+    )
+    preview = SimpleNamespace(
+        package_path=Path("/tmp/example.rpm"),
+        items=(removal,),
+        warnings=(),
+    )
+    info = SimpleNamespace(
+        signature=SimpleNamespace(summary="Trusted signature")
+    )
+    summary = module.RpmDropMenuProvider._summary([(preview, info)], [])
+    assert "IMPORTANT: this transaction removes 1 installed package(s)" in summary
+    assert "old-library-1.0-2.fc44.x86_64" in summary
+
+    # A second Files action cannot overwrite the active operation's progress
+    # dialog or result state.
+    assert module._install_lock.acquire(blocking=False)
+    try:
+        with (
+            patch.object(module, "_message", return_value=MagicMock()),
+            patch.object(module, "_present") as present,
+            patch("threading.Thread") as thread,
+        ):
+            module.RpmDropMenuProvider._on_install(None, ["/tmp/second.rpm"])
+            thread.assert_not_called()
+            present.assert_called_once()
+    finally:
+        module._install_lock.release()
 
 
 if __name__ == "__main__":
