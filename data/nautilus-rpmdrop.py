@@ -32,13 +32,12 @@ except ImportError:
 try:
     from rpmdrop.dnf5 import (
         TransactionExecutionError,
-        TransactionResolutionError,
         close_session,
         execute_transaction,
         resolve_local_rpm,
     )
     from rpmdrop.history import HistoryStore
-    from rpmdrop.package import PackageInspectionError, inspect_package
+    from rpmdrop.package import inspect_package
 except ImportError:  # pragma: no cover - depends on the runtime installation
     INSTALL_AVAILABLE = False
 else:
