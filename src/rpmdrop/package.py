@@ -124,6 +124,10 @@ def inspect_package(package_path: str | Path) -> PackageInfo:
             if line.strip()
         )
 
+    # Verify the signature before the final fingerprint. Otherwise the file
+    # could be replaced after the last hash, causing signature information
+    # from different bytes to be returned alongside the original fingerprint.
+    signature = inspect_signature(path)
     final_fingerprint = file_fingerprint(path)
     if final_fingerprint != initial_fingerprint:
         raise PackageInspectionError(
@@ -136,7 +140,7 @@ def inspect_package(package_path: str | Path) -> PackageInfo:
         summary=fields[4] or "No summary provided",
         description=fields[5] or "No description provided",
         vendor=fields[6] or "Unknown", packager=fields[7] or "Unknown",
-        license=fields[8] or "Unknown", signature=inspect_signature(path),
+        license=fields[8] or "Unknown", signature=signature,
         requirements=requirements,
         provides=provides,
         requirements_error=requirements_error,
