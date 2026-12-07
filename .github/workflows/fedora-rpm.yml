@@ -11,8 +11,13 @@ permissions:
 
 jobs:
   build-rpm:
+    name: Build and integration-test Fedora ${{ matrix.fedora-version }}
     runs-on: ubuntu-latest
-    container: fedora:44
+    strategy:
+      fail-fast: false
+      matrix:
+        fedora-version: ["44", "45"]
+    container: fedora:${{ matrix.fedora-version }}
     steps:
       - name: Install RPM build dependencies
         run: |
