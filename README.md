@@ -22,7 +22,7 @@ The application resolves local RPMs through `dnf5daemon-server` and displays the
 
 ## Initial scope
 
-Fedora 44 is the first supported and CI-tested target. Other distributions may work if they provide GTK 4, libadwaita, RPM tooling, `dnf5daemon-server`, Python D-Bus bindings, and (for the Files action) `nautilus-python`, but they are not yet validated. Repository browsing, updates, and general package management are intentionally out of scope.
+Fedora 44 and Fedora 45 are the supported and CI-tested targets. Other distributions may work if they provide GTK 4, libadwaita, RPM tooling, `dnf5daemon-server`, Python D-Bus bindings, and (for the Files action) `nautilus-python`, but they are not yet validated. Repository browsing, updates, and general package management are intentionally out of scope.
 
 ## Technology
 
@@ -42,7 +42,7 @@ Run the application from a checkout with:
 python -m rpmdrop
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development expectations, [docs/architecture.md](docs/architecture.md) for the security model, [docs/fedora-validation.md](docs/fedora-validation.md) for live-system validation, and [packaging/rpmdrop.spec](packaging/rpmdrop.spec) for the initial Fedora RPM packaging. A Fedora 44 CI job builds the RPM from a tarball archived from the checked-out source; the `Source0` tag tarball in the packaging spec is what downstream Fedora builds fetch.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development expectations, [docs/architecture.md](docs/architecture.md) for the security model, [docs/fedora-validation.md](docs/fedora-validation.md) for live-system validation, and [packaging/rpmdrop.spec](packaging/rpmdrop.spec) for the initial Fedora RPM packaging. Fedora 44 and Fedora 45 CI jobs build the RPM from a tarball archived from the checked-out source; the `Source0` tag tarball in the packaging spec is what downstream Fedora builds fetch.
 
 ## Status
 
