@@ -178,6 +178,58 @@ def test_requires_dnf5_completion_confirmation(tmp_path: Path):
     assert state.get("outcome_unknown") is True
 
 
+def test_dbus_disconnect_after_rpm_transaction_begins_is_unknown(tmp_path: Path):
+    rpm_file = tmp_path / "example.rpm"
+    rpm_file.write_bytes(b"rpm")
+    fake = FakeDBus(items=[("package", "Install", "User", {}, make_package())])
+    state: dict[str, bool] = {}
+
+    def disconnect_after_begin(*_args, **_kwargs):
+        before_begin = next(
+            call.args[0]
+            for call in fake.bus.add_signal_receiver.call_args_list
+            if call.kwargs.get("signal_name") == "transaction_before_begin"
+        )
+        before_begin("/session/1")
+        raise RuntimeError("D-Bus connection lost")
+
+    fake.goal.do_transaction.side_effect = disconnect_after_begin
+    with (
+        patch("rpmdrop.dnf5._dbus_module", return_value=fake),
+        pytest.raises(TransactionExecutionError, match="did not confirm the final outcome"),
+    ):
+        preview = resolve_local_rpm(rpm_file)
+        execute_transaction(preview, state=state)
+
+    assert state["rpm_transaction_started"] is True
+    assert state["outcome_unknown"] is True
+
+
+def test_completion_signal_success_wins_over_late_dbus_error(tmp_path: Path):
+    rpm_file = tmp_path / "example.rpm"
+    rpm_file.write_bytes(b"rpm")
+    fake = FakeDBus(items=[("package", "Install", "User", {}, make_package())])
+    state: dict[str, bool] = {}
+
+    def disconnect_after_completion(*_args, **_kwargs):
+        completed = next(
+            call.args[0]
+            for call in fake.bus.add_signal_receiver.call_args_list
+            if call.kwargs.get("signal_name") == "transaction_after_complete"
+        )
+        completed("/session/1", True)
+        raise RuntimeError("D-Bus connection closed after completion")
+
+    fake.goal.do_transaction.side_effect = disconnect_after_completion
+    with patch("rpmdrop.dnf5._dbus_module", return_value=fake):
+        preview = resolve_local_rpm(rpm_file)
+        execute_transaction(preview, state=state)
+
+    assert state["rpm_transaction_started"] is True
+    assert state["completed"] is True
+    assert "outcome_unknown" not in state
+
+
 def test_refuses_execution_when_transaction_changed(tmp_path: Path):
     rpm_file = tmp_path / "example.rpm"
     rpm_file.write_bytes(b"rpm")
