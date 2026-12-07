@@ -384,6 +384,24 @@ def execute_transaction(
     except TransactionExecutionError:
         raise
     except Exception as error:
+        # A D-Bus error after transaction_before_begin is not proof that the
+        # RPM operation failed. The daemon may have committed changes before
+        # the connection was lost. Prefer a completion signal if one arrived;
+        # otherwise surface an explicitly unknown outcome to prevent blind retry.
+        if completion_event.is_set():
+            if completion_state["success"] is True:
+                return
+            if completion_state["success"] is False:
+                raise TransactionExecutionError(
+                    "The DNF5 daemon reported that the RPM transaction did not complete."
+                ) from error
+        elif state is not None and state.get("rpm_transaction_started"):
+            state["outcome_unknown"] = True
+            raise TransactionExecutionError(
+                "DNF5 did not confirm the final outcome of the RPM transaction. "
+                "The D-Bus connection failed after the RPM transaction started; "
+                "the operation may have completed. Check installed packages before retrying."
+            ) from error
         raise TransactionExecutionError(
             f"DNF5 installation failed: {error}"
         ) from error
