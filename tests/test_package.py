@@ -332,8 +332,8 @@ def test_rejects_rpm_replaced_during_signature_verification(
     rpm_file = tmp_path / "changing-during-signature.rpm"
     rpm_file.write_bytes(b"original")
     metadata = (
-        "sample\\x1f1\\x1f1\\xx86_64\\x1fsummary\\x1fdescription"
-        "\\x1fvendor\\x1fpackager\\x1fMIT"
+        "sample\x1f1\x1f1\x1fx86_64\x1fsummary\x1fdescription"
+        "\x1fvendor\x1fpackager\x1fMIT"
     )
     mock_run.side_effect = [
         subprocess.CompletedProcess([], 0, metadata, ""),
