@@ -216,6 +216,7 @@ def execute_transaction(
     receivers: list[tuple[Any, str, str]] = []
     completion_state: dict[str, bool | None] = {"success": None}
     completion_event = threading.Event()
+    transaction_started = False
     try:
         dbus = _execution_dbus_module()
         if preview.signature is not None or preview.fingerprint:
@@ -322,6 +323,8 @@ def execute_transaction(
             receivers.append((action_started, "org.rpm.dnf.v0.rpm.Rpm", "transaction_action_start"))
 
         def transaction_before_begin(_session, *_values):
+            nonlocal transaction_started
+            transaction_started = True
             if state is not None:
                 state["rpm_transaction_started"] = True
             if progress_callback is not None:
@@ -395,8 +398,9 @@ def execute_transaction(
                 raise TransactionExecutionError(
                     "The DNF5 daemon reported that the RPM transaction did not complete."
                 ) from error
-        elif state is not None and state.get("rpm_transaction_started"):
-            state["outcome_unknown"] = True
+        elif transaction_started or (state is not None and state.get("rpm_transaction_started")):
+            if state is not None:
+                state["outcome_unknown"] = True
             raise TransactionExecutionError(
                 "DNF5 did not confirm the final outcome of the RPM transaction. "
                 "The D-Bus connection failed after the RPM transaction started; "
