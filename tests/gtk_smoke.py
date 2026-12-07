@@ -118,6 +118,21 @@ def main() -> None:
 
     window.present()
     assert window.get_content().get_last_child().get_vexpand()
+    # Closing the parent while a worker is inspecting or resolving would
+    # leave its idle callback targeting a destroyed window (and can leak a
+    # newly-created DNF5 preview session).
+    window._inspection_active = True
+    assert window._on_close_request(window) is True
+    window._inspection_active = False
+    window._resolving_active = True
+    assert window._on_close_request(window) is True
+    with patch.object(window, "_start_next_inspection") as start_inspection:
+        window.inspect_paths(["/tmp/deferred.rpm"])
+        start_inspection.assert_not_called()
+    assert window._deferred_paths == ["/tmp/deferred.rpm"]
+    window._deferred_paths.clear()
+    window._resolving_active = False
+
     with patch.object(window.history_store, "list_recent", return_value=()):
         window._on_history_clicked(window.history_button)
     while GLib.MainContext.default().iteration(False):
@@ -181,6 +196,7 @@ def main() -> None:
     assert "packages will be removed" in acknowledgement.get_label()
     acknowledgement.set_active(True)
     assert dialog.get_response_enabled("install")
+    assert window._on_close_request(window) is True
     dialog.close()
     assert pump_until(lambda: dialog.get_root() is None)
     window._preview_dialog = None
