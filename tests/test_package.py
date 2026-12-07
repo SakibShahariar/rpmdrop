@@ -322,3 +322,34 @@ def test_rejects_rpm_replaced_during_inspection(mock_run, _which, tmp_path: Path
         pytest.raises(PackageInspectionError, match="changed while it was being inspected"),
     ):
         inspect_package(rpm_file)
+
+
+@patch("rpmdrop.package.shutil.which", return_value="/usr/bin/rpm")
+@patch("rpmdrop.package._run")
+def test_rejects_rpm_replaced_during_signature_verification(
+    mock_run, _which, tmp_path: Path
+):
+    rpm_file = tmp_path / "changing-during-signature.rpm"
+    rpm_file.write_bytes(b"original")
+    metadata = (
+        "sample\\x1f1\\x1f1\\xx86_64\\x1fsummary\\x1fdescription"
+        "\\x1fvendor\\x1fpackager\\x1fMIT"
+    )
+    mock_run.side_effect = [
+        subprocess.CompletedProcess([], 0, metadata, ""),
+        subprocess.CompletedProcess([], 0, "", ""),
+        subprocess.CompletedProcess([], 0, "", ""),
+    ]
+
+    def replace_during_signature(_path):
+        rpm_file.write_bytes(b"replacement")
+        return SignatureInfo("trusted", "Trusted", "Verified.", "")
+
+    with (
+        patch(
+            "rpmdrop.package.inspect_signature",
+            side_effect=replace_during_signature,
+        ),
+        pytest.raises(PackageInspectionError, match="changed while it was being inspected"),
+    ):
+        inspect_package(rpm_file)
