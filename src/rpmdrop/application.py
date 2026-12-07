@@ -53,6 +53,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self._pending_paths: list[str] = []
         self._deferred_paths: list[str] = []
         self._inspection_active = False
+        self._resolving_active = False
         self.current_package_path: Path | None = None
         self.current_fingerprint = ""
         self.current_signature: SignatureInfo | None = None
@@ -190,11 +191,17 @@ class RpmDropWindow(Adw.ApplicationWindow):
         content.append(footer)
 
     def _on_close_request(self, _window: Gtk.Window) -> bool:
-        """Keep the window alive until an active DNF5 transaction is reported."""
+        """Keep the window alive while background work or a DNF5 session is active."""
         if self._active_preview is not None:
             self._set_install_status(
                 "Installation is still running. Wait for DNF5 to report the outcome "
                 "before closing RpmDrop."
+            )
+            return True
+        if self._inspection_active or self._resolving_active or self._preview_dialog is not None:
+            self.status.set_text(
+                "An operation is still running or awaiting confirmation. "
+                "Finish it before closing RpmDrop."
             )
             return True
         return False
@@ -340,6 +347,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
             self._preview_dialog is not None
             or self._install_dialog is not None
             or self._active_preview is not None
+            or self._resolving_active
         ):
             # Desktop activation and drag-and-drop must not swap the package
             # out from under a preview or a running transaction.
@@ -420,6 +428,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         path = self.current_package_path
         signature = self.current_signature
         fingerprint = self.current_fingerprint
+        self._resolving_active = True
         self.preview_button.set_sensitive(False)
         self.open_button.set_sensitive(False)
         self.status.set_text("Resolving dependencies with DNF5…")
@@ -455,12 +464,14 @@ class RpmDropWindow(Adw.ApplicationWindow):
         preview: TransactionPreview | None,
         error: str | None,
     ) -> bool:
+        self._resolving_active = False
         self.spinner.set_visible(False)
         self.preview_button.set_sensitive(True)
         self.open_button.set_sensitive(True)
         if error is not None:
             _category, title, summary = classify_transaction_error(error)
             self.status.set_text(f"{title}: {summary} ({error})")
+            self._flush_deferred_paths()
             return GLib.SOURCE_REMOVE
         if preview is not None:
             self.status.set_text("Transaction preview ready — no changes made.")
