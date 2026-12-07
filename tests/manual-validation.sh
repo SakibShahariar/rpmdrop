@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Guided runner for docs/fedora-validation.md.
-# Run as a normal user on a disposable Fedora 44 desktop; never as root.
+# Run as a normal user on a disposable Fedora 44 or 45 desktop; never as root.
 set -uo pipefail
 
 report="${RPMDROP_VALIDATION_REPORT:-$PWD/rpmdrop-validation-report.txt}"
