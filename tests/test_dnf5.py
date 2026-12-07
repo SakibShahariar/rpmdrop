@@ -205,6 +205,29 @@ def test_dbus_disconnect_after_rpm_transaction_begins_is_unknown(tmp_path: Path)
     assert state["outcome_unknown"] is True
 
 
+def test_dbus_disconnect_after_begin_is_unknown_without_optional_state(tmp_path: Path):
+    rpm_file = tmp_path / "example.rpm"
+    rpm_file.write_bytes(b"rpm")
+    fake = FakeDBus(items=[("package", "Install", "User", {}, make_package())])
+
+    def disconnect_after_begin(*_args, **_kwargs):
+        before_begin = next(
+            call.args[0]
+            for call in fake.bus.add_signal_receiver.call_args_list
+            if call.kwargs.get("signal_name") == "transaction_before_begin"
+        )
+        before_begin("/session/1")
+        raise RuntimeError("D-Bus connection lost")
+
+    fake.goal.do_transaction.side_effect = disconnect_after_begin
+    with (
+        patch("rpmdrop.dnf5._dbus_module", return_value=fake),
+        pytest.raises(TransactionExecutionError, match="did not confirm the final outcome"),
+    ):
+        preview = resolve_local_rpm(rpm_file)
+        execute_transaction(preview)
+
+
 def test_completion_signal_success_wins_over_late_dbus_error(tmp_path: Path):
     rpm_file = tmp_path / "example.rpm"
     rpm_file.write_bytes(b"rpm")
