@@ -1,8 +1,8 @@
 # Fedora validation checklist
 
-The GitHub workflow builds the RPM from a tarball archived from the checked-out source, checks its file manifest, installs/removes it in an isolated Fedora 44 container, runs unit tests, and smoke-tests GTK startup as an unprivileged user. It also starts a live `dnf5daemon-server` and executes a real local-RPM transaction as an unprivileged user with a Polkit rule that authorizes the test account. It does not exercise an interactive desktop Polkit authentication agent.
+The GitHub workflow builds the RPM from a tarball archived from the checked-out source, checks its file manifest, installs/removes it in an isolated Fedora 44 or 45 container, runs unit tests, and smoke-tests GTK startup as an unprivileged user. It also starts a live `dnf5daemon-server` and executes a real local-RPM transaction as an unprivileged user with a Polkit rule that authorizes the test account. It does not exercise an interactive desktop Polkit authentication agent.
 
-Before calling RpmDrop ready for normal use, validate these paths on a disposable Fedora 44 system or VM.
+Before calling RpmDrop ready for normal use, validate these paths on a disposable Fedora 44 or 45 system or VM.
 
 `tests/manual-validation.sh` is a guided runner for this checklist. Run it as a normal user; it verifies the non-interactive prerequisites, then prompts for each interactive check and writes a report to `rpmdrop-validation-report.txt` (override with `RPMDROP_VALIDATION_REPORT`). It never installs or removes packages for you.
 
@@ -11,7 +11,8 @@ Before calling RpmDrop ready for normal use, validate these paths on a disposabl
 Install the runtime integration packages:
 
 ```sh
-sudo dnf install ./rpmdrop-0.2.0-1.fc44.noarch.rpm ./rpmdrop-nautilus-0.2.0-1.fc44.noarch.rpm
+fedora_release=$(rpm -E %fedora)
+sudo dnf install "./rpmdrop-0.2.0-1.fc${fedora_release}.noarch.rpm" "./rpmdrop-nautilus-0.2.0-1.fc${fedora_release}.noarch.rpm"
 ```
 
 Confirm that the DNF5 daemon service is available:
