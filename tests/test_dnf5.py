@@ -235,12 +235,12 @@ def test_completion_signal_success_wins_over_late_dbus_error(tmp_path: Path):
     state: dict[str, bool] = {}
 
     def disconnect_after_completion(*_args, **_kwargs):
-        completed = next(
-            call.args[0]
+        receivers = {
+            call.kwargs.get("signal_name"): call.args[0]
             for call in fake.bus.add_signal_receiver.call_args_list
-            if call.kwargs.get("signal_name") == "transaction_after_complete"
-        )
-        completed("/session/1", True)
+        }
+        receivers["transaction_before_begin"]("/session/1")
+        receivers["transaction_after_complete"]("/session/1", True)
         raise RuntimeError("D-Bus connection closed after completion")
 
     fake.goal.do_transaction.side_effect = disconnect_after_completion
