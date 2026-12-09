@@ -11,6 +11,7 @@ Two actions are offered for local RPM files:
 from __future__ import annotations
 
 import hashlib
+import os
 import sqlite3
 import threading
 from pathlib import Path
@@ -31,6 +32,8 @@ except ImportError:
     pass
 
 try:
+    import rpm
+
     from rpmdrop.dnf5 import (
         TransactionExecutionError,
         close_session,
@@ -98,39 +101,23 @@ def _message(heading: str, body: str) -> Adw.AlertDialog:
 
 
 def _trusted_info(path: str) -> tuple[SignatureInfo, str]:
-    """Check trust and fingerprint using GLib, not Python subprocess.
+    """Check signature trust and fingerprint entirely in-process.
 
-    Python's subprocess can deadlock when called from a worker thread in
-    Nautilus's embedded interpreter. GLib's spawn API reaps children through
-    the main loop that Nautilus already runs.
+    Nautilus embeds Python, and spawning child processes from its worker
+    threads (either via subprocess or GLib.spawn_sync) can deadlock. The rpm
+    bindings verify the header signature against the system keyring without
+    starting a child process.
     """
-    success, stdout, stderr, status = GLib.spawn_sync(
-        None,
-        ["rpmkeys", "--checksig", "--verbose", path],
-        None,
-        GLib.SpawnFlags.SEARCH_PATH,
-        None,
-    )
-    if not success or status != 0:
+    transaction_set = rpm.TransactionSet()
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        transaction_set.hdrFromFdno(descriptor)
+    except rpm.error as error:
         raise TransactionExecutionError(
             "The package is not signed by a key trusted by the RPM keyring."
-        )
-    output = ((stdout or b"") + (stderr or b"")).decode("utf-8", "replace").lower()
-    trusted = (
-        "digests signatures ok" in output
-        or "digests signature ok" in output
-        or (
-            any("digest" in line and line.rstrip().endswith(": ok") for line in output.splitlines())
-            and any(
-                "signature" in line and line.rstrip().endswith(": ok")
-                for line in output.splitlines()
-            )
-        )
-    )
-    if not trusted:
-        raise TransactionExecutionError(
-            "The package is not signed by a key trusted by the RPM keyring."
-        )
+        ) from error
+    finally:
+        os.close(descriptor)
     fingerprint = hashlib.sha256(Path(path).read_bytes()).hexdigest()
     return (
         SignatureInfo(
