@@ -10,6 +10,7 @@ Two actions are offered for local RPM files:
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 import threading
 from pathlib import Path
@@ -37,7 +38,7 @@ try:
         resolve_local_rpm,
     )
     from rpmdrop.history import HistoryStore
-    from rpmdrop.package import inspect_package
+    from rpmdrop.package import SignatureInfo
 except ImportError:  # pragma: no cover - depends on the runtime installation
     INSTALL_AVAILABLE = False
 else:
@@ -45,6 +46,13 @@ else:
 
 _dialogs: list[Adw.AlertDialog] = []
 _install_lock = threading.Lock()
+_resolving_dialog: Adw.AlertDialog | None = None
+
+
+def _files_window() -> Gtk.Window | None:
+    """Return a visible Files window so dialogs are anchored to it."""
+    windows = [window for window in Gtk.Window.list_toplevels() if window.get_visible()]
+    return windows[0] if windows else None
 
 
 def _present(dialog: Adw.AlertDialog) -> None:
@@ -53,13 +61,86 @@ def _present(dialog: Adw.AlertDialog) -> None:
         "response",
         lambda *_args: _dialogs.remove(dialog) if dialog in _dialogs else None,
     )
-    dialog.present(None)
+    dialog.present(_files_window())
+
+
+def _dismiss(dialog: Adw.AlertDialog | None) -> None:
+    if dialog is None:
+        return
+    if dialog in _dialogs:
+        _dialogs.remove(dialog)
+    dialog.force_close()
+
+
+def _show_resolving() -> bool:
+    """Give instant feedback while the preview is resolved in the background."""
+    global _resolving_dialog
+    dialog = _message("Resolving transaction", "Checking the package and resolving dependencies…")
+    box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+    box.set_margin_top(12)
+    box.set_margin_bottom(12)
+    box.set_margin_start(12)
+    box.set_margin_end(12)
+    spinner = Adw.Spinner()
+    spinner.set_halign(Gtk.Align.CENTER)
+    box.append(spinner)
+    dialog.set_extra_child(box)
+    dialog.set_can_close(False)
+    _present(dialog)
+    _resolving_dialog = dialog
+    return GLib.SOURCE_REMOVE
 
 
 def _message(heading: str, body: str) -> Adw.AlertDialog:
     dialog = Adw.AlertDialog.new(heading, body)
     dialog.set_content_width(560)
     return dialog
+
+
+def _trusted_info(path: str) -> tuple[SignatureInfo, str]:
+    """Check trust and fingerprint using GLib, not Python subprocess.
+
+    Python's subprocess can deadlock when called from a worker thread in
+    Nautilus's embedded interpreter. GLib's spawn API reaps children through
+    the main loop that Nautilus already runs.
+    """
+    success, stdout, stderr, status = GLib.spawn_sync(
+        None,
+        ["rpmkeys", "--checksig", "--verbose", path],
+        None,
+        GLib.SpawnFlags.SEARCH_PATH,
+        None,
+    )
+    if not success or status != 0:
+        raise TransactionExecutionError(
+            "The package is not signed by a key trusted by the RPM keyring."
+        )
+    output = ((stdout or b"") + (stderr or b"")).decode("utf-8", "replace").lower()
+    trusted = (
+        "digests signatures ok" in output
+        or "digests signature ok" in output
+        or (
+            any("digest" in line and line.rstrip().endswith(": ok") for line in output.splitlines())
+            and any(
+                "signature" in line and line.rstrip().endswith(": ok")
+                for line in output.splitlines()
+            )
+        )
+    )
+    if not trusted:
+        raise TransactionExecutionError(
+            "The package is not signed by a key trusted by the RPM keyring."
+        )
+    fingerprint = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return (
+        SignatureInfo(
+            "trusted",
+            "Signature verified with a trusted key",
+            "The package signature and file digests both passed verification.",
+            "",
+        ),
+        fingerprint,
+    )
 
 
 class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
@@ -121,6 +202,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             _present(dialog)
             return
         try:
+            GLib.idle_add(_show_resolving)
             threading.Thread(
                 target=RpmDropMenuProvider._prepare_worker,
                 args=(list(paths),),
@@ -138,16 +220,12 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         for path in paths:
             preview = None
             try:
-                info = inspect_package(path)
-                if info.signature.status != "trusted":
-                    raise TransactionExecutionError(
-                        f"Signature is {info.signature.status}; only trusted packages "
-                        "can be installed from Files. Open the package in RpmDrop to review it."
-                    )
+                signature, fingerprint = _trusted_info(path)
+                info = type("TrustedInfo", (), {"signature": signature})()
                 preview = resolve_local_rpm(
                     Path(path),
-                    expected_signature=info.signature,
-                    expected_fingerprint=info.fingerprint,
+                    expected_signature=signature,
+                    expected_fingerprint=fingerprint,
                 )
                 prepared.append((preview, info))
             except Exception as error:  # noqa: BLE001 - report every worker failure
@@ -207,6 +285,9 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _show_confirmation(prepared: list[tuple[Any, Any]], errors: list[str]) -> bool:
+        global _resolving_dialog
+        _dismiss(_resolving_dialog)
+        _resolving_dialog = None
         dialog = _message(
             "Install RPM packages?",
             "DNF5 resolved the following transaction. Nothing has been installed.\n\n"
@@ -310,10 +391,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _finish_progress() -> bool:
-        dialog = getattr(RpmDropMenuProvider, "_progress_dialog", None)
-        if dialog is not None and dialog in _dialogs:
-            dialog.force_close()
-            _dialogs.remove(dialog)
+        _dismiss(getattr(RpmDropMenuProvider, "_progress_dialog", None))
         RpmDropMenuProvider._progress_dialog = None
         RpmDropMenuProvider._progress_label = None
         RpmDropMenuProvider._progress_bar = None

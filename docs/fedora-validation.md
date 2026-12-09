@@ -49,6 +49,7 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 ## Validation record
 
 - **2026-12-09, Fedora 45 (GNOME desktop):** interactive Polkit authorization verified. An RPM signed with a throwaway key absent from the RPM keyring was classified `unknown-key`, accepted through the explicit signature-warning acknowledgement in the preview, and installed through DNF5. The GNOME Shell Polkit password prompt appeared, authentication succeeded, the success dialog was shown, and `rpm -q rpmdrop-polkit-test` confirmed the installation. This exercises `org.rpm.dnf.v0.rpm.execute_transaction` (`auth_admin_keep`), which is the path that requires interactive authorization; trusted packages use `execute_trusted_transaction`, which a system rule may auto-authorize for active users in `wheel`.
+- **2026-12-09, Fedora 45 (GNOME Files):** the **Install RPM…** context action was verified end-to-end with the auto-authorize `wheel` rule temporarily suspended. It showed immediate resolving feedback, a transaction confirmation requiring the checkbox, progress in an anchored dialog, and the GNOME Shell Polkit password prompt; after authentication the install succeeded and `rpm -q xterm` confirmed it. The rule was restored afterwards. Nautilus does not expose an embedded progress API, so the progress surface is a dialog anchored to the Files window.
 
 To reproduce the unknown-key fixture:
 
