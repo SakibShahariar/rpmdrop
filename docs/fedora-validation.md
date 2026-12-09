@@ -36,7 +36,7 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 - [ ] Confirm package metadata, declared requirements, and signature classification.
 - [ ] Resolve a local RPM and verify that the transaction preview includes all dependencies, actions, architectures, versions, and reported sizes.
 - [ ] Close the preview and confirm that no package was installed or removed.
-- [ ] Re-open the preview and confirm installation; verify the Polkit authentication prompt appears when required.
+- [x] Re-open the preview and confirm installation; verify the Polkit authentication prompt appears when required.
 - [ ] Confirm a changed transaction or changed warning aborts execution and requires a fresh preview.
 - [ ] Confirm an unsigned or unknown-key RPM requires explicit acknowledgement.
 - [ ] Confirm digest/signature failures and unavailable/indeterminate verification block installation.
@@ -45,6 +45,23 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 - [ ] Verify the UI explains that cancellation is unavailable after the RPM transaction begins.
 - [ ] Verify success and failure dialogs reflect the DNF5 daemon result.
 - [ ] Confirm the GUI process runs as the logged-in user, never as root.
+
+## Validation record
+
+- **2026-12-09, Fedora 45 (GNOME desktop):** interactive Polkit authorization verified. An RPM signed with a throwaway key absent from the RPM keyring was classified `unknown-key`, accepted through the explicit signature-warning acknowledgement in the preview, and installed through DNF5. The GNOME Shell Polkit password prompt appeared, authentication succeeded, the success dialog was shown, and `rpm -q rpmdrop-polkit-test` confirmed the installation. This exercises `org.rpm.dnf.v0.rpm.execute_transaction` (`auth_admin_keep`), which is the path that requires interactive authorization; trusted packages use `execute_trusted_transaction`, which a system rule may auto-authorize for active users in `wheel`.
+
+To reproduce the unknown-key fixture:
+
+```sh
+gpghome=$(mktemp -d)
+chmod 700 "$gpghome"
+GNUPGHOME="$gpghome" gpg --batch --passphrase '' \
+  --quick-generate-key "RpmDrop Test <test@example.invalid>" rsa2048 sign 0
+fpr=$(GNUPGHOME="$gpghome" gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+rpm --addsign --define "_gpg_name $fpr" --define "_gpg_path $gpghome" package.rpm
+```
+
+This requires `rpm-sign`; the key must not be imported into the system RPM keyring. Do not import it — the fixture is intentionally untrusted.
 
 ## Security notes
 
