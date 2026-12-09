@@ -189,10 +189,21 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             _present(dialog)
             return
         try:
+            # Signature checks must run on Nautilus's main thread: rpm's file
+            # and keyring access can deadlock in this extension's worker.
+            signature, fingerprint = _trusted_info(paths[0])
+        except Exception as error:  # noqa: BLE001 - show a dialog, never fail silently
+            _install_lock.release()
+            dialog = _message("Cannot install RPM", str(error))
+            dialog.add_response("close", "Close")
+            dialog.set_close_response("close")
+            _present(dialog)
+            return
+        try:
             GLib.idle_add(_show_resolving)
             threading.Thread(
                 target=RpmDropMenuProvider._prepare_worker,
-                args=(list(paths),),
+                args=(list(paths), signature, fingerprint),
                 daemon=True,
             ).start()
         except Exception:
@@ -200,23 +211,19 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             raise
 
     @staticmethod
-    def _prepare_worker(paths: list[str]) -> None:
+    def _prepare_worker(
+        paths: list[str], signature: SignatureInfo, fingerprint: str
+    ) -> None:
         """Resolve previews off the Files main loop, then ask for confirmation."""
         prepared: list[tuple[Any, Any]] = []
         errors: list[str] = []
         for path in paths:
             preview = None
             try:
-                signature, fingerprint = _trusted_info(path)
                 info = type("TrustedInfo", (), {
                     "signature": signature,
                     "fingerprint": fingerprint,
                 })()
-                # Do not pass the identity to the DNF5 adapter here: its
-                # verification uses Python subprocess, which deadlocks in
-                # Nautilus. We verify with GLib before preview and again in
-                # _execute_worker instead, and keep the preview free of the
-                # fields that would re-trigger subprocess verification.
                 preview = resolve_local_rpm(Path(path))
                 prepared.append((preview, info))
             except Exception as error:  # noqa: BLE001 - report every worker failure
@@ -327,6 +334,25 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             if _install_lock.locked():
                 _install_lock.release()
             return
+        try:
+            # Re-check the exact bytes on the main thread immediately before
+            # starting the transaction (rpm access deadlocks in the worker).
+            for preview, info in prepared:
+                _current_signature, current_fingerprint = _trusted_info(
+                    str(preview.package_path)
+                )
+                if current_fingerprint != info.fingerprint:
+                    raise TransactionExecutionError(
+                        "The package changed since it was previewed. "
+                        "Review this package again."
+                    )
+        except Exception as error:  # noqa: BLE001 - surface as a result dialog
+            for preview, _info in prepared:
+                RpmDropMenuProvider._close_session(preview)
+            if _install_lock.locked():
+                _install_lock.release()
+            GLib.idle_add(RpmDropMenuProvider._show_result, [], [str(error)])
+            return
         GLib.idle_add(RpmDropMenuProvider._show_progress, prepared)
         threading.Thread(
             target=RpmDropMenuProvider._execute_worker,
@@ -396,20 +422,12 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             history = None
         errors: list[str] = []
         installed: list[str] = []
-        for preview, info in prepared:
+        for preview, _info in prepared:
             transaction_state: dict[str, bool] = {}
             try:
-                # Re-check the exact bytes with GLib immediately before
-                # execution. The DNF5 adapter's own recheck is intentionally
-                # disabled here (the preview carries no identity fields).
-                _current_signature, current_fingerprint = _trusted_info(
-                    str(preview.package_path)
-                )
-                if current_fingerprint != info.fingerprint:
-                    raise TransactionExecutionError(
-                        "The package changed since it was previewed. "
-                        "Review this package again."
-                    )
+                # Identity was re-checked on the main thread just before this
+                # worker started; the preview has no identity fields, so the
+                # adapter does not repeat its subprocess-based verification.
                 execute_transaction(
                     preview,
                     state=transaction_state,
