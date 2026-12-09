@@ -31,8 +31,8 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 - [ ] Open an RPM through GNOME Files **Open With**.
 - [ ] Restart Files after installation (`nautilus -q`), then select multiple RPM files and use **Inspect with RpmDrop**.
 - [ ] Remove `rpmdrop-nautilus` while keeping `rpmdrop` installed; verify both context actions disappear. Reinstall it and verify they return.
-- [ ] Right-click a trusted RPM in Files and use **Install RPM…**; verify the in-Files confirmation lists the transaction, requires the checkbox, and installs through Polkit without opening the RpmDrop window.
-- [ ] Verify **Install RPM…** refuses unsigned, unknown-key, and failed-signature packages with no install button.
+- [ ] Right-click a trusted RPM in Files and use **Install RPM…**; verify the in-Files confirmation names the package, states that no preview is shown, requires the checkbox, and installs via `pkexec dnf` (Polkit prompt) without opening the RpmDrop window.
+- [ ] Verify **Install RPM…** refuses unsigned, unknown-key, and failed-signature packages with a "Cannot install RPM" dialog and no install attempt.
 - [ ] Confirm package metadata, declared requirements, and signature classification.
 - [ ] Resolve a local RPM and verify that the transaction preview includes all dependencies, actions, architectures, versions, and reported sizes.
 - [ ] Close the preview and confirm that no package was installed or removed.

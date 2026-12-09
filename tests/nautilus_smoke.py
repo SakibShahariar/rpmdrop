@@ -108,66 +108,45 @@ def main() -> None:
     message.assert_called_once_with("Cannot install RPM", "corrupt RPM fixture")
     present.assert_called_once_with(corrupt_dialog)
 
-    # DNF5 resolution failures must also reach the confirmation dialog's
-    # "Not available for installation" list.
-    scheduled = []
-
-    def capture_idle(callback, *args):
-        scheduled.append((callback, args))
-        return 1
-
+    # A trusted package reaches the direct-install confirmation without any
+    # DNF5 preview resolution.
     trusted_signature = SimpleNamespace(
         status="trusted",
         summary="Signature verified with a trusted key",
     )
     with (
         patch.object(
-            module.dnf5_glib,
-            "resolve_local_rpm",
-            side_effect=RuntimeError("corrupt RPM fixture"),
+            module,
+            "_trusted_info",
+            return_value=(trusted_signature, "abc123"),
         ),
-        patch.object(module.GLib, "idle_add", side_effect=capture_idle),
+        patch.object(module.RpmDropMenuProvider, "_show_confirmation") as confirm,
     ):
-        module.RpmDropMenuProvider._prepare_worker(
-            ["/tmp/corrupt.rpm"], trusted_signature, "abc123"
-        )
+        module.RpmDropMenuProvider._on_install(None, ["/tmp/example.rpm"])
+    confirm.assert_called_once_with("/tmp/example.rpm", trusted_signature)
+    assert module._install_lock.locked()
+    module._install_lock.release()
 
-    assert len(scheduled) == 1
-    callback, args = scheduled[0]
-    assert callback == module.RpmDropMenuProvider._show_confirmation
-    assert args[0] == []
-    assert "corrupt RPM fixture" in args[1][0]
-
-    # A locked/broken history database must not prevent the result path or
-    # leak the DNF5 session after an install attempt.
+    # A locked/broken history database must not prevent the result path.
     history = MagicMock()
     history.record.side_effect = sqlite3.OperationalError("database is locked")
-    preview = SimpleNamespace(package_path=Path("/tmp/example.rpm"))
     module.RpmDropMenuProvider._record_history(
-        history, "success", preview, "smoke test"
+        history, "success", "example.rpm", "smoke test"
     )
 
-    # The warning summary must explicitly call out removals, not bury them in
-    # the ordinary transaction action list.
-    removal = SimpleNamespace(
-        action="Remove",
-        name="old-library",
-        version="1.0",
-        release="2.fc44",
-        architecture="x86_64",
-        reason="Dependency",
-    )
-    preview = SimpleNamespace(
-        package_path=Path("/tmp/example.rpm"),
-        items=(removal,),
-        warnings=(),
-    )
-    info = SimpleNamespace(
-        signature=SimpleNamespace(summary="Trusted signature")
-    )
-    summary = module.RpmDropMenuProvider._summary([(preview, info)], [])
-    assert "IMPORTANT: this transaction removes 1 installed package(s)" in summary
-    assert "old-library-1.0-2.fc44.x86_64" in summary
+    # A successful CLI finish records history and always releases the guard.
+    fake_history = MagicMock()
+    result_dialog = MagicMock()
+    with (
+        patch.object(module, "HistoryStore", return_value=fake_history),
+        patch.object(module, "_message", return_value=result_dialog) as message,
+        patch.object(module, "_present") as present,
+    ):
+        module.RpmDropMenuProvider._finish_install("/tmp/example.rpm", True, "ok")
+    fake_history.record.assert_called_once()
+    message.assert_called_once()
+    present.assert_called_once_with(result_dialog)
+    assert not module._install_lock.locked()
 
     # A second Files action cannot overwrite the active operation's progress
     # dialog or result state.
@@ -176,10 +155,8 @@ def main() -> None:
         with (
             patch.object(module, "_message", return_value=MagicMock()),
             patch.object(module, "_present") as present,
-            patch("threading.Thread") as thread,
         ):
             module.RpmDropMenuProvider._on_install(None, ["/tmp/second.rpm"])
-            thread.assert_not_called()
             present.assert_called_once()
     finally:
         module._install_lock.release()

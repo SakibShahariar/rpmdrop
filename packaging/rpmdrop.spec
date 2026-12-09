@@ -36,8 +36,9 @@ Requires:       nautilus-python
 
 %description nautilus
 Adds optional "Inspect with RpmDrop" and "Install RPM…" context-menu actions
-to GNOME Files. Inspection opens RpmDrop; installation shows a confirmation
-dialog in Files before installing trusted packages through DNF5.
+to GNOME Files. Inspection opens RpmDrop with a full transaction preview;
+installation confirms in Files, then installs trusted packages directly
+with pkexec dnf, without a preview.
 
 %prep
 %autosetup -n %{name}-%{version}
