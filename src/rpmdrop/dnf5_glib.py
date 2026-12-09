@@ -80,6 +80,14 @@ def _connection() -> Gio.DBusConnection:
     return _CACHE["connection"]
 
 
+def ensure_connection() -> Gio.DBusConnection:
+    """Create the shared connection now; callers must invoke this on the
+    thread whose main loop should dispatch signals (the Files main thread).
+    A connection created in a worker thread binds to that thread's context,
+    which never iterates, so transaction signals would be lost."""
+    return _connection()
+
+
 def open_session() -> str:
     connection = _connection()
     result = _call(connection, MANAGER_PATH, IFACE_MANAGER, "open_session", _options({}), "(o)")
@@ -248,7 +256,7 @@ def unsubscribe(handles: list[int]) -> None:
 def execute_transaction(
     preview: TransactionPreview,
     event: threading.Event,
-    completion_timeout: float = 120.0,
+    completion_timeout: float = 60.0,
 ) -> None:
     """Execute a previewed transaction. Call from a worker thread."""
     connection = _connection()

@@ -181,6 +181,9 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             # Signature checks must run on Nautilus's main thread: rpm's file
             # and keyring access can deadlock in this extension's worker.
             signature, fingerprint = _trusted_info(paths[0])
+            # Bind the shared GDBus connection to this main thread before
+            # the worker starts, so DNF5 signals dispatch here.
+            dnf5_glib.ensure_connection()
         except Exception as error:  # noqa: BLE001 - show a dialog, never fail silently
             _install_lock.release()
             dialog = _message("Cannot install RPM", str(error))
@@ -273,13 +276,22 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
     @staticmethod
     def _show_confirmation(prepared: list[tuple[Any, Any]], errors: list[str]) -> bool:
         global _resolving_dialog
-        _dismiss(_resolving_dialog)
+        # Reuse the resolving dialog in place. Presenting a second dialog
+        # leaves the spinner sheet stacked on top of the confirmation.
+        dialog = _resolving_dialog
+        reused = dialog is not None
         _resolving_dialog = None
-        dialog = _message(
-            "Install RPM packages?",
+        heading = "Install RPM packages?"
+        body = (
             "DNF5 resolved the following transaction. Nothing has been installed.\n\n"
-            + RpmDropMenuProvider._summary(prepared, errors),
+            + RpmDropMenuProvider._summary(prepared, errors)
         )
+        if reused:
+            dialog.set_heading(heading)
+            dialog.set_body(body)
+            dialog.set_can_close(True)
+        else:
+            dialog = _message(heading, body)
         dialog.set_content_height(440)
         dialog.add_response("cancel", "Cancel")
         if prepared and not errors:
@@ -306,9 +318,11 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             )
         else:
             dialog.set_default_response("cancel")
+            dialog.set_extra_child(None)
         dialog.set_close_response("cancel")
         dialog.connect("response", RpmDropMenuProvider._on_confirm_response, prepared)
-        _present(dialog)
+        if not reused:
+            _present(dialog)
         return GLib.SOURCE_REMOVE
 
     @staticmethod
