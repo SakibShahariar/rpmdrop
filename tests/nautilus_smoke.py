@@ -92,23 +92,45 @@ def main() -> None:
     )
     app_info.launch.assert_called_once_with(locations, None)
 
-    # Corrupt RPM inspection must be surfaced through the Files confirmation
-    # path instead of disappearing in the background worker.
+    # An unreadable RPM must be surfaced on the Files main thread instead of
+    # disappearing when the signature check fails.
+    corrupt_dialog = MagicMock()
+    with (
+        patch.object(
+            module,
+            "_trusted_info",
+            side_effect=PackageInspectionError("corrupt RPM fixture"),
+        ),
+        patch.object(module, "_message", return_value=corrupt_dialog) as message,
+        patch.object(module, "_present") as present,
+    ):
+        module.RpmDropMenuProvider._on_install(None, ["/tmp/corrupt.rpm"])
+    message.assert_called_once_with("Cannot install RPM", "corrupt RPM fixture")
+    present.assert_called_once_with(corrupt_dialog)
+
+    # DNF5 resolution failures must also reach the confirmation dialog's
+    # "Not available for installation" list.
     scheduled = []
 
     def capture_idle(callback, *args):
         scheduled.append((callback, args))
         return 1
 
+    trusted_signature = SimpleNamespace(
+        status="trusted",
+        summary="Signature verified with a trusted key",
+    )
     with (
         patch.object(
-            module,
-            "inspect_package",
-            side_effect=PackageInspectionError("corrupt RPM fixture"),
+            module.dnf5_glib,
+            "resolve_local_rpm",
+            side_effect=RuntimeError("corrupt RPM fixture"),
         ),
         patch.object(module.GLib, "idle_add", side_effect=capture_idle),
     ):
-        module.RpmDropMenuProvider._prepare_worker(["/tmp/corrupt.rpm"])
+        module.RpmDropMenuProvider._prepare_worker(
+            ["/tmp/corrupt.rpm"], trusted_signature, "abc123"
+        )
 
     assert len(scheduled) == 1
     callback, args = scheduled[0]

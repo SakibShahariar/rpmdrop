@@ -25,21 +25,10 @@ gi.require_version("Nautilus", "4.1")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk, Nautilus
 
 try:
-    from dbus.mainloop.glib import DBusGMainLoop
-
-    DBusGMainLoop(set_as_default=True)
-except ImportError:
-    pass
-
-try:
     import rpm
 
-    from rpmdrop.dnf5 import (
-        TransactionExecutionError,
-        close_session,
-        execute_transaction,
-        resolve_local_rpm,
-    )
+    from rpmdrop import dnf5_glib
+    from rpmdrop.dnf5 import TransactionExecutionError
     from rpmdrop.history import HistoryStore
     from rpmdrop.package import SignatureInfo
 except ImportError:  # pragma: no cover - depends on the runtime installation
@@ -224,7 +213,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                     "signature": signature,
                     "fingerprint": fingerprint,
                 })()
-                preview = resolve_local_rpm(Path(path))
+                preview = dnf5_glib.resolve_local_rpm(str(path))
                 prepared.append((preview, info))
             except Exception as error:  # noqa: BLE001 - report every worker failure
                 errors.append(f"{Path(path).name}: {error}")
@@ -235,7 +224,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
     @staticmethod
     def _close_session(preview: Any) -> None:
         try:
-            close_session(preview)
+            dnf5_glib.close_session(preview)
         except TransactionExecutionError:
             pass
 
@@ -353,7 +342,9 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                 _install_lock.release()
             GLib.idle_add(RpmDropMenuProvider._show_result, [], [str(error)])
             return
-        GLib.idle_add(RpmDropMenuProvider._show_progress, prepared)
+        # Show progress and subscribe to DNF5 signals on the Files main
+        # thread before the worker calls do_transaction().
+        RpmDropMenuProvider._show_progress(prepared)
         threading.Thread(
             target=RpmDropMenuProvider._execute_worker,
             args=(prepared,),
@@ -393,6 +384,22 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         RpmDropMenuProvider._progress_dialog = dialog
         RpmDropMenuProvider._progress_label = label
         RpmDropMenuProvider._progress_bar = progress
+
+        subscriptions: list[tuple[Any, list[int], dict[str, bool]]] = []
+        for preview, _info in prepared:
+            state: dict[str, bool] = {}
+            try:
+                event, handles = dnf5_glib.subscribe(
+                    preview,
+                    state,
+                    lambda message, fraction: RpmDropMenuProvider._update_progress(
+                        message, fraction
+                    ),
+                )
+            except TransactionExecutionError:
+                event, handles = None, []
+            subscriptions.append((event, handles, state))
+        RpmDropMenuProvider._signal_subscriptions = subscriptions
         return GLib.SOURCE_REMOVE
 
     @staticmethod
@@ -412,6 +419,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         RpmDropMenuProvider._progress_dialog = None
         RpmDropMenuProvider._progress_label = None
         RpmDropMenuProvider._progress_bar = None
+        RpmDropMenuProvider._signal_subscriptions = []
         return GLib.SOURCE_REMOVE
 
     @staticmethod
@@ -422,19 +430,22 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             history = None
         errors: list[str] = []
         installed: list[str] = []
-        for preview, _info in prepared:
-            transaction_state: dict[str, bool] = {}
+        subscriptions = getattr(RpmDropMenuProvider, "_signal_subscriptions", [])
+        for index, (preview, _info) in enumerate(prepared):
+            event, handles, transaction_state = (
+                subscriptions[index]
+                if index < len(subscriptions)
+                else (None, [], {})
+            )
             try:
+                if event is None:
+                    raise TransactionExecutionError(
+                        "Could not subscribe to DNF5 transaction signals."
+                    )
                 # Identity was re-checked on the main thread just before this
-                # worker started; the preview has no identity fields, so the
-                # adapter does not repeat its subprocess-based verification.
-                execute_transaction(
-                    preview,
-                    state=transaction_state,
-                    progress_callback=lambda message, fraction: GLib.idle_add(
-                        RpmDropMenuProvider._update_progress, message, fraction
-                    ),
-                )
+                # worker started. The GLib adapter performs no subprocess
+                # verification of its own.
+                dnf5_glib.execute_transaction(preview, event)
                 installed.append(preview.package_path.name)
                 RpmDropMenuProvider._record_history(
                     history, "success", preview, "Installed from Files with confirmation"
@@ -448,6 +459,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                     str(error),
                 )
             finally:
+                dnf5_glib.unsubscribe(handles)
                 RpmDropMenuProvider._close_session(preview)
         GLib.idle_add(RpmDropMenuProvider._finish_progress)
         GLib.idle_add(RpmDropMenuProvider._show_result, installed, errors)
