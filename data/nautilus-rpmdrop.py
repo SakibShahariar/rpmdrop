@@ -221,12 +221,16 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             preview = None
             try:
                 signature, fingerprint = _trusted_info(path)
-                info = type("TrustedInfo", (), {"signature": signature})()
-                preview = resolve_local_rpm(
-                    Path(path),
-                    expected_signature=signature,
-                    expected_fingerprint=fingerprint,
-                )
+                info = type("TrustedInfo", (), {
+                    "signature": signature,
+                    "fingerprint": fingerprint,
+                })()
+                # Do not pass the identity to the DNF5 adapter here: its
+                # verification uses Python subprocess, which deadlocks in
+                # Nautilus. We verify with GLib before preview and again in
+                # _execute_worker instead, and keep the preview free of the
+                # fields that would re-trigger subprocess verification.
+                preview = resolve_local_rpm(Path(path))
                 prepared.append((preview, info))
             except Exception as error:  # noqa: BLE001 - report every worker failure
                 errors.append(f"{Path(path).name}: {error}")
@@ -405,9 +409,20 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             history = None
         errors: list[str] = []
         installed: list[str] = []
-        for preview, _info in prepared:
+        for preview, info in prepared:
             transaction_state: dict[str, bool] = {}
             try:
+                # Re-check the exact bytes with GLib immediately before
+                # execution. The DNF5 adapter's own recheck is intentionally
+                # disabled here (the preview carries no identity fields).
+                _current_signature, current_fingerprint = _trusted_info(
+                    str(preview.package_path)
+                )
+                if current_fingerprint != info.fingerprint:
+                    raise TransactionExecutionError(
+                        "The package changed since it was previewed. "
+                        "Review this package again."
+                    )
                 execute_transaction(
                     preview,
                     state=transaction_state,
