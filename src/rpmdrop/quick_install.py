@@ -498,7 +498,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
             remaining = len(preview.items) - 8
             if remaining > 0:
                 details.append(f"• and {remaining} more package action(s)")
-        return "\\n\\n".join(["\\n".join(details), message])
+        return "\n\n".join(["\n".join(details), message])
 
     def _show_result(self, title: str, message: str, is_error: bool) -> None:
         self.set_default_size(440, 280)
