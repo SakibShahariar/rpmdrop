@@ -28,17 +28,41 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         if not rpm_files:
             return []
 
-        item = Nautilus.MenuItem(
+        items = []
+        if len(rpm_files) == 1:
+            install_item = Nautilus.MenuItem(
+                name="RpmDrop::install",
+                label="Install with RpmDrop",
+                tip=(
+                    "Resolve dependencies and install with a concise confirmation; "
+                    "transactions that remove packages require full review"
+                ),
+            )
+            install_item.connect("activate", self._on_install_activate, rpm_files)
+            items.append(install_item)
+
+        review_item = Nautilus.MenuItem(
             name="RpmDrop::review",
             label="Review with RpmDrop",
-            tip="Inspect RPM packages and review the DNF5 transaction before installation",
+            tip="Inspect RPM packages and review the complete DNF5 transaction",
         )
-        item.connect("activate", self._on_activate, rpm_files)
-        return [item]
+        review_item.connect("activate", self._on_activate, rpm_files)
+        items.append(review_item)
+        return items
+
+    @staticmethod
+    def _on_install_activate(_menu_item, rpm_files):
+        """Request the app's guarded fast-install workflow for one local RPM."""
+        app_info = Gio.AppInfo.create_from_commandline(
+            "rpmdrop --install",
+            "RpmDrop Install",
+            Gio.AppInfoCreateFlags.NONE,
+        )
+        app_info.launch(rpm_files, None)
 
     @staticmethod
     def _on_activate(_menu_item, rpm_files):
-        """Pass local files to the app; never install from the Files extension."""
+        """Open local files in the full review workflow."""
         app_info = Gio.AppInfo.create_from_commandline(
             "rpmdrop",
             "RpmDrop",
