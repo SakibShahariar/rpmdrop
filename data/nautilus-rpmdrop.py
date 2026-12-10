@@ -9,7 +9,7 @@ import sys
 # Keep the adjacent helper package importable in both user and RPM installations.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from rpmdrop_nautilus.main import RpmDropExtension  # noqa: E402
+from rpmdrop_nautilus.main import RpmDropExtension
 
 # Preserve the public provider name used by existing installations and tests.
 RpmDropMenuProvider = RpmDropExtension
