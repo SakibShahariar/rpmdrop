@@ -1,8 +1,9 @@
 """Nautilus context-menu integration for RpmDrop.
 
-The Files action always opens the unprivileged RpmDrop application. Package
-inspection, signature verification, DNF5 transaction preview, confirmation,
-and installation therefore use the same reviewed workflow as the main app.
+Both Files actions open the unprivileged application. The streamlined action
+skips the detailed transaction screen only for warning-free transactions
+without removals; verification, confirmation, authorization, and revalidation
+remain in the main application.
 """
 
 from __future__ import annotations
