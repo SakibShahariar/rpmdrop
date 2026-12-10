@@ -41,7 +41,9 @@ class QuickInstallWindow(Adw.ApplicationWindow):
 
     def __init__(self, application: QuickInstallApplication):
         super().__init__(application=application)
-        self.set_title("Install with RpmDrop")
+        self.set_title(
+            "Quick Install" if application.skip_confirmation else "Install with RpmDrop"
+        )
         self.set_default_size(380, 132)
         self.set_resizable(False)
         self.set_deletable(False)
