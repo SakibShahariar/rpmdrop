@@ -202,24 +202,26 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         dialog.set_close_response("cancel")
         dialog.set_default_response("install")
 
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         trust = Gtk.Label(label=signature.explanation)
         trust.set_xalign(0)
         trust.set_wrap(True)
         trust.add_css_class(
             "warning" if signature.status in {"unsigned", "unknown-key"} else "dim-label"
         )
-        dialog.set_extra_child(trust)
+        content.append(trust)
 
         if signature.status in {"unsigned", "unknown-key"}:
             acknowledgement = Gtk.CheckButton(
                 label="I understand the signature warning and still want to install."
             )
-            dialog.set_extra_child(acknowledgement)
+            content.append(acknowledgement)
             dialog.set_response_enabled("install", False)
             acknowledgement.connect(
                 "toggled",
                 lambda check: dialog.set_response_enabled("install", check.get_active()),
             )
+        dialog.set_extra_child(content)
         dialog.connect("response", self._on_confirmation_response, preview)
         self.dialog = dialog
         dialog.present(self)
