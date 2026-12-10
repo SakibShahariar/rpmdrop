@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from rpmdrop.dnf5 import TransactionPreview
 from rpmdrop.package import BLOCKED_SIGNATURE_STATUSES
 
 
 _REMOVAL_ACTIONS = {"remove", "erase", "obsolete", "obsoleted", "replaced"}
 
 
-def transaction_is_safe_for_compact_install(preview: TransactionPreview) -> bool:
+def transaction_is_safe_for_compact_install(preview) -> bool:
     """Only bypass detailed review for warning-free transactions without removals."""
     return (
         bool(preview.items)
