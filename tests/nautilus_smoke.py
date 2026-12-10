@@ -89,6 +89,25 @@ def main() -> None:
     page.set_files([Gio.File.new_for_path(selected_paths[0])])
     if page.file_list.get_first_child() is None:
         raise SystemExit("The on-demand installation page did not display its selected RPM.")
+    app_info = MagicMock()
+    with patch.object(
+        Gio.AppInfo, "create_from_commandline", return_value=app_info
+    ) as create_app:
+        page._on_install_clicked()
+    if create_app.call_args.args[0] != "rpmdrop-install":
+        raise SystemExit("Single-package page Install must use the compact installer.")
+    if app_info.launch.call_args.args[0] != [Gio.File.new_for_path(selected_paths[0])]:
+        raise SystemExit("The embedded page did not pass its selected RPM to the installer.")
+    page.set_files([
+        Gio.File.new_for_path(selected_paths[0]),
+        Gio.File.new_for_path(selected_paths[1]),
+    ])
+    with patch.object(
+        Gio.AppInfo, "create_from_commandline", return_value=app_info
+    ) as create_app:
+        page._on_install_clicked()
+    if create_app.call_args.args[0] != "rpmdrop":
+        raise SystemExit("Multi-package page Install must use the full review application.")
     page.close()
 
     if hasattr(module.RpmDropMenuProvider, "_on_activate"):
