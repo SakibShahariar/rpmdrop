@@ -173,6 +173,8 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
             "notify::visible-child", self._on_slot_visible_child_changed, state
         )
         slot.weak_ref(lambda *_args: self._on_slot_finalized(state))
+        if state["location_uri"] == self._rpmdrop_uri:
+            self._show_page(state)
         _LOG.debug("Installed embedded page in Nautilus tab")
         return GLib.SOURCE_REMOVE
 
