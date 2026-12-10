@@ -73,6 +73,9 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
     def _on_review_activate(_menu_item, rpm_files):
         RpmDropExtension._launch("rpmdrop", rpm_files)
 
+    # Retain the old callback name for installations with a cached extension module.
+    _on_activate = _on_review_activate
+
     # -- Nautilus window and per-tab lifecycle -------------------------------
     def _late_init(self):
         app = Gtk.Application.get_default()
@@ -112,7 +115,7 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         if window in self._windows or find_tab_view(window) is None:
             return GLib.SOURCE_REMOVE
 
-        state = {"window": window, "sidebar": None}
+        state = {"sidebar": None}
         self._windows[window] = state
         state["sidebar"] = attach_sidebar(
             window,
