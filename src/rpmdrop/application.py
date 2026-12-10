@@ -430,7 +430,8 @@ class RpmDropWindow(Adw.ApplicationWindow):
                 self._on_install_without_review()
 
         self._inspection_active = False
-        self._start_next_inspection()
+        if not self._resolving_active:
+            self._start_next_inspection()
         return GLib.SOURCE_REMOVE
 
     def _on_install_without_review(self) -> None:
