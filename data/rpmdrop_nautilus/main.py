@@ -175,6 +175,7 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         slot.weak_ref(lambda *_args: self._on_slot_finalized(state))
         if state["location_uri"] == self._rpmdrop_uri:
             self._show_page(state)
+            self._sync_sidebar_for_slot(slot)
         _LOG.debug("Installed embedded page in Nautilus tab")
         return GLib.SOURCE_REMOVE
 
