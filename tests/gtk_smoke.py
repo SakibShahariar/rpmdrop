@@ -201,6 +201,7 @@ def main() -> None:
         create_app.assert_called_once()
         create_app.return_value.launch.assert_called_once()
     quick_window.destroy()
+    quick_application.quit()
 
     window.present()
     assert window.get_content().get_last_child().get_vexpand()

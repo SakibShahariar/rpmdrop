@@ -33,7 +33,7 @@ from rpmdrop.dnf5 import (
     transaction_is_safe_for_compact_install,
 )
 from rpmdrop.history import HistoryStore
-from rpmdrop.package import PackageInspectionError
+from rpmdrop.package import BLOCKED_SIGNATURE_STATUSES, PackageInspectionError
 
 
 class QuickInstallWindow(Adw.ApplicationWindow):
@@ -162,7 +162,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         signature = preview.signature
         if signature is None:
             reasons.append("Package signature information is unavailable.")
-        elif signature.status in {"digest-failed", "signature-failed", "unavailable", "indeterminate"}:
+        elif signature.status in BLOCKED_SIGNATURE_STATUSES:
             reasons.append(signature.explanation or "Package signature verification is blocked.")
         return reasons or ["This transaction requires a closer review."]
 
