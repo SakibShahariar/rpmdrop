@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import builtins
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import gi
 
@@ -40,7 +41,17 @@ def main() -> None:
     if spec is None or spec.loader is None:
         raise SystemExit(f"Could not load Nautilus extension: {extension_path}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    original_import = builtins.__import__
+
+    def import_without_rpm(name, *args, **kwargs):
+        if name == "rpm":
+            raise ImportError("python3-rpm is intentionally unavailable in this test")
+        return original_import(name, *args, **kwargs)
+
+    # The optional Files extension must work on systems without RPM's Python
+    # bindings; package verification belongs to the main app's rpmkeys path.
+    with patch("builtins.__import__", side_effect=import_without_rpm):
+        spec.loader.exec_module(module)
 
     provider = module.RpmDropMenuProvider()
     selected_paths = [
