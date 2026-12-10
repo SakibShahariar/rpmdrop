@@ -500,14 +500,35 @@ class QuickInstallWindow(Adw.ApplicationWindow):
                 details.append(f"• and {remaining} more package action(s)")
         return "\n\n".join(["\n".join(details), message])
 
+    def _result_icon_name(self, is_error: bool) -> str:
+        """Choose an icon that is actually present in the active icon theme."""
+        icon_theme = Gtk.IconTheme.get_for_display(self.get_display())
+        candidates = (
+            ("dialog-error-symbolic", "process-stop-symbolic")
+            if is_error
+            else (
+                "object-select-symbolic",
+                "checkbox-checked-symbolic",
+                "emblem-ok-symbolic",
+            )
+        )
+        for icon_name in candidates:
+            if icon_theme.has_icon(icon_name):
+                return icon_name
+        # This is a final theme-independent fallback available in GTK's
+        # standard Adwaita icon set on supported desktops.
+        return "application-x-executable-symbolic"
+
     def _show_result(self, title: str, message: str, is_error: bool) -> None:
         self.set_default_size(440, 280)
         self.set_resizable(True)
         self.spinner.set_visible(False)
-        self.package_icon.set_from_icon_name(
-            "dialog-error-symbolic" if is_error else "emblem-ok-symbolic"
-        )
+        self.package_icon.set_from_icon_name(self._result_icon_name(is_error))
+        self.package_icon.set_pixel_size(44)
         self.package_icon.remove_css_class("dim-label")
+        self.package_icon.remove_css_class("success")
+        self.package_icon.remove_css_class("error")
+        self.package_icon.add_css_class("error" if is_error else "success")
         self.heading.set_text(title)
         self.status.set_text(message)
         self.status.remove_css_class("dim-label")
