@@ -57,6 +57,7 @@ install -Dpm0644 data/nautilus-rpmdrop.py \
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.sakibshahariar.RpmDrop.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.sakibshahariar.RpmDrop.Install.desktop
 
 %post
 update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
@@ -70,6 +71,7 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %license LICENSE
 %doc README.md
 %{_datadir}/applications/io.github.sakibshahariar.RpmDrop.desktop
+%{_datadir}/applications/io.github.sakibshahariar.RpmDrop.Install.desktop
 %{_datadir}/icons/hicolor/512x512/apps/io.github.sakibshahariar.RpmDrop.png
 %{_datadir}/icons/hicolor/scalable/apps/io.github.sakibshahariar.RpmDrop.svg
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.sakibshahariar.RpmDrop-symbolic.svg
@@ -80,6 +82,7 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %changelog
 * Thu Dec 10 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
 - Add a dedicated compact GNOME Files installation frontend.
+- Send GNOME notifications when background installations finish.
 - Keep the full RpmDrop application for explicit package and transaction review.
 - Use RPM signature and file-identity checks with DNF5 revalidation.
 - Retain unprivileged installation, Polkit authorization, progress, and cancellation.
