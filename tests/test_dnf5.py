@@ -17,7 +17,7 @@ from rpmdrop.dnf5 import (
     install_result_presentation,
     resolve_local_rpm,
 )
-from rpmdrop.package import PackageInspectionError
+from rpmdrop.package import PackageInspectionError, SignatureInfo
 
 
 class FakeDBus:
@@ -602,6 +602,45 @@ def test_resolve_aborts_when_file_identity_changed(tmp_path: Path):
         resolve_local_rpm(rpm_file, expected_fingerprint="abcdef")
     fake.session_manager.close_session.assert_called_once_with("/session/1")
 
+
+
+def test_compact_resolution_captures_signature_and_fingerprint_during_session_startup(
+    tmp_path: Path,
+):
+    rpm_file = tmp_path / "example.rpm"
+    rpm_file.write_bytes(b"rpm")
+    fake = FakeDBus(items=[("package", "Install", "User", {}, make_package())])
+    signature = SignatureInfo("trusted", "Trusted", "Verified.", "")
+    with (
+        patch("rpmdrop.dnf5._dbus_module", return_value=fake),
+        patch(
+            "rpmdrop.dnf5._inspect_package_identity",
+            return_value=(signature, "fingerprint"),
+        ) as inspect_identity,
+    ):
+        preview = resolve_local_rpm(rpm_file, capture_identity=True)
+
+    inspect_identity.assert_called_once_with(rpm_file.resolve())
+    assert preview.signature == signature
+    assert preview.fingerprint == "fingerprint"
+
+
+def test_compact_resolution_closes_session_when_identity_capture_fails(
+    tmp_path: Path,
+):
+    rpm_file = tmp_path / "changed.rpm"
+    rpm_file.write_bytes(b"rpm")
+    fake = FakeDBus()
+    with (
+        patch("rpmdrop.dnf5._dbus_module", return_value=fake),
+        patch(
+            "rpmdrop.dnf5._inspect_package_identity",
+            side_effect=PackageInspectionError("file changed"),
+        ),
+        pytest.raises(TransactionResolutionError, match="file changed"),
+    ):
+        resolve_local_rpm(rpm_file, capture_identity=True)
+    fake.session_manager.close_session.assert_called_once_with("/session/1")
 
 def test_execute_rechecks_file_identity_before_transaction(tmp_path: Path):
     rpm_file = tmp_path / "example.rpm"
