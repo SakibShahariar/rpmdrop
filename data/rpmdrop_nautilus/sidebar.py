@@ -148,7 +148,6 @@ def attach_sidebar(window: Gtk.Window, on_activate):
     wrapper.append(separator)
     wrapper.append(native_listbox)
     _connect_cross_deselect(sidebar, listbox)
-    _connect_cross_deselect(sidebar, listbox)
     monitor_handler = _watch_for_my_computer_wrapper(scrolled, sidebar, listbox)
     _LOG.info("Added RpmDrop sidebar section above Nautilus' native places")
     return {
@@ -191,7 +190,10 @@ def _watch_for_my_computer_wrapper(scrolled, sidebar, own_listbox):
 
         GLib.idle_add(rehome, priority=GLib.PRIORITY_LOW)
 
-    return scrolled.connect("notify::child", on_child_changed)
+    children = scrolled.observe_children()
+    model_handler = children.connect("items-changed", on_child_changed)
+    property_handler = scrolled.connect("notify::child", on_child_changed)
+    return (children, model_handler, property_handler)
 
 def _connect_cross_deselect(sidebar, own_listbox) -> None:
     other_listboxes = [
