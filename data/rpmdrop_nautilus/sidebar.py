@@ -159,7 +159,7 @@ def _connect_cross_deselect(sidebar, own_listbox) -> None:
     ]
     guard = [False]
 
-    def on_row_selected(_listbox, row):
+    def on_own_selected(_listbox, row):
         if row is None or guard[0]:
             return
         guard[0] = True
@@ -169,4 +169,15 @@ def _connect_cross_deselect(sidebar, own_listbox) -> None:
         finally:
             guard[0] = False
 
-    own_listbox.connect("row-selected", on_row_selected)
+    def on_native_selected(_listbox, row):
+        if row is None or guard[0] or own_listbox.get_selected_row() is None:
+            return
+        guard[0] = True
+        try:
+            own_listbox.unselect_all()
+        finally:
+            guard[0] = False
+
+    own_listbox.connect("row-selected", on_own_selected)
+    for other in other_listboxes:
+        other.connect("row-selected", on_native_selected)
