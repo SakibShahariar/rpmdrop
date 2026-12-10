@@ -593,6 +593,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.preview_button.set_sensitive(True)
         self.open_button.set_sensitive(True)
         if error is not None:
+            self._install_without_review = False
             _category, title, summary = classify_transaction_error(error)
             self.status.set_text(f"{title}: {summary} ({error})")
             self._flush_deferred_paths()
