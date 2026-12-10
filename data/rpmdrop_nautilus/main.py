@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import weakref
 
 import gi
@@ -25,6 +26,15 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
     def __init__(self):
         super().__init__()
         self._windows = weakref.WeakKeyDictionary()
+        self._rpmdrop_location = Gio.File.new_for_path(
+            os.path.join(GLib.get_user_cache_dir(), "rpmdrop", "RpmDrop")
+        )
+        self._rpmdrop_uri = self._rpmdrop_location.get_uri()
+        try:
+            self._rpmdrop_location.make_directory_with_parents(None)
+        except GLib.Error as error:
+            if not error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.EXISTS):
+                _LOG.warning("Could not create the private RpmDrop location: %s", error)
         self._late_init_source = GLib.idle_add(self._late_init)
 
     # -- Existing, intentionally small MenuProvider surface -----------------
@@ -183,9 +193,17 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         if state is None:
             _LOG.warning("RpmDrop page is not ready in the active tab yet")
             return
-        state["showing"] = True
-        state["stack"].set_visible_child(state["page"])
-        state["page"].refresh()
+        parameter = GLib.Variant("s", self._rpmdrop_uri)
+        for action in ("slot.open-location", "win.open-location"):
+            try:
+                if slot.activate_action(action, parameter):
+                    return
+            except (AttributeError, TypeError, GLib.Error):
+                continue
+        # Older or distro-patched Nautilus builds may expose neither action.
+        # Keep the view usable without changing the real folder location.
+        _LOG.warning("Nautilus open-location action unavailable; showing RpmDrop in place")
+        self._show_page(state)
         self._sync_sidebar_selection(window)
 
     @staticmethod
@@ -205,20 +223,38 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         if uri == state["location_uri"]:
             return
         state["location_uri"] = uri
-        if state["showing"]:
+        if uri == self._rpmdrop_uri:
+            self._show_page(state)
+        elif state["showing"]:
             self._hide_state(state)
-            self._sync_sidebar_for_slot(slot)
+        self._sync_sidebar_for_slot(slot)
 
     def _on_slot_visible_child_changed(self, stack, _pspec, state):
-        if state["reasserting"] or not state["showing"]:
+        if state["reasserting"] or stack.get_visible_child() is state["page"]:
             return
-        if stack.get_visible_child() is state["page"]:
+        if state["location_uri"] == self._rpmdrop_uri:
+            state["reasserting"] = True
+            try:
+                stack.set_visible_child(state["page"])
+                state["showing"] = True
+            finally:
+                state["reasserting"] = False
             return
-        # Nautilus took control of this tab's stack (for example, a real folder
-        # navigation or search result). Do not fight it or keep a stale sidebar
-        # selection alive.
-        state["showing"] = False
-        self._sync_sidebar_for_slot_widget(state)
+        if state["showing"]:
+            state["showing"] = False
+            self._sync_sidebar_for_slot_widget(state)
+
+    @staticmethod
+    def _show_page(state):
+        stack = state["stack"]
+        page = state["page"]
+        current = stack.get_visible_child()
+        if current is not page and current is not None:
+            state["previous_child"] = current
+        state["showing"] = True
+        if current is not page:
+            stack.set_visible_child(page)
+        page.refresh()
 
     @staticmethod
     def _hide_state(state):
