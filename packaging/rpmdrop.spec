@@ -35,8 +35,7 @@ Requires:       %{name} = %{version}-%{release}
 Requires:       nautilus-python
 
 %description nautilus
-Adds Quick Install, Install with RpmDrop, and Review with RpmDrop context-menu
-actions to GNOME Files. Install with RpmDrop opens a small embedded page only
+Adds Quick Install and Install with RpmDrop context-menu actions to GNOME Files. Install with RpmDrop opens a small embedded page only
 when requested and shows only the selected RPM. Quick Install skips the normal
 confirmation only for trusted, warning-free transactions without removals.
 Signature warnings and unsafe transactions still require acknowledgement or
