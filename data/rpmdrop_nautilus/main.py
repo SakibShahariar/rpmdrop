@@ -156,7 +156,7 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
                 self._launch("rpmdrop", files)
                 return GLib.SOURCE_REMOVE
 
-            page = RpmDropPage(current_window, self._return_to_files)
+            page = RpmDropPage(self._return_to_files)
             previous = stack.get_visible_child()
             state = {
                 "stack": stack,
