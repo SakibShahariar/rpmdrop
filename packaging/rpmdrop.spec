@@ -30,7 +30,7 @@ local RPM packages and previewing DNF5 dependency transactions before
 installation. GNOME Files also has a dedicated compact installation frontend.
 
 %package nautilus
-Summary:        Embedded RpmDrop view and context actions for GNOME Files
+Summary:        On-demand RpmDrop installation and context actions for GNOME Files
 Requires:       %{name} = %{version}-%{release}
 Requires:       nautilus-python
 
