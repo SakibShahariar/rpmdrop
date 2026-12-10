@@ -1,6 +1,6 @@
 # Fedora validation checklist
 
-The GitHub workflow builds the RPM from a tarball archived from the checked-out source, checks its file manifest, installs/removes it in an isolated Fedora 44 or 45 container, runs unit tests, and smoke-tests GTK startup as an unprivileged user. It also starts a live `dnf5daemon-server` and executes a real local-RPM transaction as an unprivileged user with a Polkit rule that authorizes the test account. It does not exercise an interactive desktop Polkit authentication agent.
+The GitHub workflow builds the RPM from a tarball archived from the checked-out source, checks its file manifest, installs/removes it in an isolated Fedora 44 or 45 container, runs unit tests, and smoke-tests GTK startup as an unprivileged user. It also starts a live `dnf5daemon-server` and executes a real local-RPM transaction as an unprivileged user with a Polkit rule that authorizes the test account. It does not exercise an interactive desktop Polkit authentication agent or a live Nautilus process.
 
 Before calling RpmDrop ready for normal use, validate these paths on a disposable Fedora 44 or 45 system or VM.
 
@@ -29,14 +29,15 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 - [ ] Open a valid local RPM with **Open RPM**.
 - [ ] Drag a local RPM onto the welcome area.
 - [ ] Open an RPM through GNOME Files **Open With**.
-- [ ] Restart Files after installation (`nautilus -q`), then select multiple RPM files and use **Inspect with RpmDrop**.
-- [ ] Remove `rpmdrop-nautilus` while keeping `rpmdrop` installed; verify both context actions disappear. Reinstall it and verify they return.
-- [ ] Right-click a trusted RPM in Files and use **Install RPM…**; verify the in-Files confirmation names the package, states that no preview is shown, requires the checkbox, and installs via `pkexec dnf` (Polkit prompt) without opening the RpmDrop window.
-- [ ] Verify **Install RPM…** refuses unsigned, unknown-key, and failed-signature packages with a "Cannot install RPM" dialog and no install attempt.
-- [ ] Confirm package metadata, declared requirements, and signature classification.
+- [ ] Restart Files after installation (`nautilus -q`), then select one local RPM and choose **Review with RpmDrop**; confirm the application opens with that file.
+- [ ] Select multiple local RPMs and choose **Review with RpmDrop**; confirm RpmDrop queues and inspects them one at a time.
+- [ ] Confirm remote files, directories, and non-RPM files do not expose the context action.
+- [ ] Confirm the Files action opens the normal application and never shows a separate in-Files installation dialog or launches `pkexec dnf`.
+- [ ] Remove `rpmdrop-nautilus` while keeping `rpmdrop` installed; verify the context action disappears. Reinstall it and verify the action returns.
+- [ ] Confirm package metadata, declared requirements, and signature classification are correct.
 - [ ] Resolve a local RPM and verify that the transaction preview includes all dependencies, actions, architectures, versions, and reported sizes.
 - [ ] Close the preview and confirm that no package was installed or removed.
-- [x] Re-open the preview and confirm installation; verify the Polkit authentication prompt appears when required.
+- [ ] Re-open the preview and confirm installation; verify the Polkit authentication prompt appears when required.
 - [ ] Confirm a changed transaction or changed warning aborts execution and requires a fresh preview.
 - [ ] Confirm an unsigned or unknown-key RPM requires explicit acknowledgement.
 - [ ] Confirm digest/signature failures and unavailable/indeterminate verification block installation.
@@ -48,8 +49,8 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 
 ## Validation record
 
-- **2026-12-09, Fedora 45 (GNOME desktop):** interactive Polkit authorization verified. An RPM signed with a throwaway key absent from the RPM keyring was classified `unknown-key`, accepted through the explicit signature-warning acknowledgement in the preview, and installed through DNF5. The GNOME Shell Polkit password prompt appeared, authentication succeeded, the success dialog was shown, and `rpm -q rpmdrop-polkit-test` confirmed the installation. This exercises `org.rpm.dnf.v0.rpm.execute_transaction` (`auth_admin_keep`), which is the path that requires interactive authorization; trusted packages use `execute_trusted_transaction`, which a system rule may auto-authorize for active users in `wheel`.
-- **2026-12-09, Fedora 45 (GNOME Files):** the **Install RPM…** context action was verified end-to-end with the auto-authorize `wheel` rule temporarily suspended. It showed immediate resolving feedback, a transaction confirmation requiring the checkbox, progress in an anchored dialog, and the GNOME Shell Polkit password prompt; after authentication the install succeeded and `rpm -q xterm` confirmed it. The rule was restored afterwards. Nautilus does not expose an embedded progress API, so the progress surface is a dialog anchored to the Files window.
+- **2026-12-09, Fedora 45 (GNOME desktop):** interactive Polkit authorization was verified through the main RpmDrop preview flow. An RPM signed with a throwaway key absent from the RPM keyring was classified `unknown-key`, accepted through the explicit signature-warning acknowledgement in the preview, and installed through DNF5. The GNOME Shell Polkit password prompt appeared, authentication succeeded, the success dialog was shown, and `rpm -q rpmdrop-polkit-test` confirmed the installation. This exercises `org.rpm.dnf.v0.rpm.execute_transaction` (`auth_admin_keep`), which is the path that requires interactive authorization; trusted packages use `execute_trusted_transaction`, which a system rule may auto-authorize for active users in `wheel`.
+- **2026-12-09, Fedora 45 (GNOME Files):** the former **Install RPM…** direct-install fast path was tested end-to-end. That path has since been intentionally removed because it bypassed the normal transaction preview and file revalidation. The replacement **Review with RpmDrop** action delegates to the main application and must be validated using the checklist above.
 
 To reproduce the unknown-key fixture:
 
