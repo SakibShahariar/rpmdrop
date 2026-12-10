@@ -57,7 +57,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        header.set_show_title(True)
+        header.set_title_widget(Gtk.Label(label="RpmDrop"))
         toolbar.add_top_bar(header)
         self.set_content(toolbar)
 
