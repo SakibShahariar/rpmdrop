@@ -8,7 +8,7 @@ import gi
 
 gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Adw, Gdk, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 from .common import all_widgets
 
@@ -148,9 +148,50 @@ def attach_sidebar(window: Gtk.Window, on_activate):
     wrapper.append(separator)
     wrapper.append(native_listbox)
     _connect_cross_deselect(sidebar, listbox)
+    _connect_cross_deselect(sidebar, listbox)
+    monitor_handler = _watch_for_my_computer_wrapper(scrolled, sidebar, listbox)
     _LOG.info("Added RpmDrop sidebar section above Nautilus' native places")
-    return {"sidebar": sidebar, "listbox": listbox, "row": row}
+    return {
+        "sidebar": sidebar,
+        "listbox": listbox,
+        "row": row,
+        "scrolled": scrolled,
+        "monitor_handler": monitor_handler,
+    }
 
+
+def _watch_for_my_computer_wrapper(scrolled, sidebar, own_listbox):
+    """Handle My Computer loading after RpmDrop by rehoming our own row."""
+    def on_child_changed(*_args):
+        def rehome():
+            wrapper = next(
+                (w for w in all_widgets(sidebar)
+                 if w.get_name() == "sidebar_my_computer_wrapper"),
+                None,
+            )
+            if wrapper is None or not isinstance(wrapper, Gtk.Box):
+                return GLib.SOURCE_REMOVE
+            anchor = next(
+                (w for w in all_widgets(wrapper)
+                 if w.get_name() == "sidebar_my_computer_listbox"),
+                None,
+            )
+            if anchor is None or own_listbox.get_parent() is wrapper:
+                return GLib.SOURCE_REMOVE
+            old_parent = own_listbox.get_parent()
+            if old_parent is not None:
+                if not isinstance(old_parent, Gtk.Box):
+                    _LOG.warning("Cannot safely move RpmDrop row into My Computer sidebar")
+                    return GLib.SOURCE_REMOVE
+                old_parent.remove(own_listbox)
+            wrapper.insert_child_after(own_listbox, anchor)
+            _connect_cross_deselect(sidebar, own_listbox)
+            _LOG.info("Reattached RpmDrop beside My Computer after sidebar replacement")
+            return GLib.SOURCE_REMOVE
+
+        GLib.idle_add(rehome, priority=GLib.PRIORITY_LOW)
+
+    return scrolled.connect("notify::child", on_child_changed)
 
 def _connect_cross_deselect(sidebar, own_listbox) -> None:
     other_listboxes = [
