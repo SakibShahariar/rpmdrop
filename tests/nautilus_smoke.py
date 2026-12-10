@@ -14,7 +14,7 @@ import gi
 
 gi.require_version("Nautilus", "4.1")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, Gtk
+from gi.repository import Gio, Gtk, Nautilus
 
 
 class FakeFileInfo:
@@ -53,6 +53,18 @@ def main() -> None:
 
     with patch("builtins.__import__", side_effect=import_without_rpm):
         spec.loader.exec_module(module)
+
+    provider_classes = [
+        value
+        for value in vars(module).values()
+        if isinstance(value, type)
+        and value is not Nautilus.MenuProvider
+        and issubclass(value, Nautilus.MenuProvider)
+    ]
+    if len(provider_classes) != 1:
+        raise SystemExit(
+            f"Nautilus must discover exactly one menu provider, found {len(provider_classes)}."
+        )
 
     provider = module.RpmDropMenuProvider()
     selected_paths = ["/tmp/first package.rpm", "/tmp/বাংলা-package.RPM"]
