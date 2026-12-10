@@ -1,6 +1,6 @@
+import threading
 from dataclasses import replace
 from pathlib import Path
-import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -593,11 +593,14 @@ def test_resolves_identity_check_concurrently_with_session_startup(tmp_path: Pat
 def test_resolve_aborts_when_file_identity_changed(tmp_path: Path):
     rpm_file = tmp_path / "example.rpm"
     rpm_file.write_bytes(b"rpm")
+    fake = FakeDBus()
     with (
+        patch("rpmdrop.dnf5._dbus_module", return_value=fake),
         patch("rpmdrop.dnf5.verify_package_identity", side_effect=PackageInspectionError("changed")),
         pytest.raises(TransactionResolutionError, match="changed"),
     ):
         resolve_local_rpm(rpm_file, expected_fingerprint="abcdef")
+    fake.session_manager.close_session.assert_called_once_with("/session/1")
 
 
 def test_execute_rechecks_file_identity_before_transaction(tmp_path: Path):
