@@ -87,7 +87,6 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/__init__.py
 %{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/common.py
 %{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/main.py
-%{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/sidebar.py
 %{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/view.py
 
 %changelog
