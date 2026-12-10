@@ -73,3 +73,22 @@ This requires `rpm-sign`; the key must not be imported into the system RPM keyri
 ## Security notes
 
 Use a disposable VM for installation tests. Prefer a small, known RPM from a trusted source. Do not test failed-signature or unknown-key behavior with important system packages. The installer must never silently treat a digest-only result as a trusted signature.
+
+
+## GNOME Files embedded view validation
+
+The optional `rpmdrop-nautilus` package now adds a RpmDrop sidebar destination and a custom page in each Nautilus tab. The page lists local `.rpm` files from Downloads, supports refresh, file chooser and drag-and-drop, and launches the existing compact installer or full review application. It does not inspect packages or perform DNF5 work in Nautilus.
+
+Manual validation on Fedora 45 / GNOME Files 51 is still required:
+
+- [ ] Install both `rpmdrop-nautilus` and My Computer, then restart Files.
+- [ ] Verify the RpmDrop row appears alongside My Computer without replacing or reordering native places.
+- [ ] Test both extension load orders (RpmDrop first and My Computer first).
+- [ ] Open RpmDrop from the sidebar; verify the path bar shows RpmDrop and the page lists Downloads RPMs.
+- [ ] Navigate to a normal folder, then use Back/Forward to return to RpmDrop.
+- [ ] Open two tabs; verify each tab retains independent view state and the sidebar selection follows the active tab.
+- [ ] Add, rename, and remove RPM files in Downloads; verify the list refreshes without manual intervention.
+- [ ] Test an absent, empty, and unreadable Downloads directory.
+- [ ] Test file chooser, single-file Install, multi-file Review, and drag-and-drop of local RPMs.
+- [ ] Close tabs/windows while refresh is pending; verify no warnings, stale callbacks, or Nautilus crashes.
+- [ ] Verify context-menu Install and Review remain unchanged.
