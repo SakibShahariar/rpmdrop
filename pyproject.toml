@@ -18,6 +18,7 @@ dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
 rpmdrop = "rpmdrop.application:main"
+rpmdrop-install = "rpmdrop.quick_install:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
