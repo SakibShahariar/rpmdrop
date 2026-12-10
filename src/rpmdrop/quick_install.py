@@ -462,6 +462,12 @@ class QuickInstallWindow(Adw.ApplicationWindow):
             cancel_after_rpm_started=self.cancel_confirmed and rpm_started,
             history_error=history_error,
         )
+        if preview is not None:
+            message = self._with_package_details(
+                message,
+                preview,
+                installed=error is None,
+            )
         self.installing = False
         self.spinner.set_visible(False)
         self.progress.set_visible(False)
@@ -473,6 +479,26 @@ class QuickInstallWindow(Adw.ApplicationWindow):
             error=is_error,
         )
         return GLib.SOURCE_REMOVE
+
+    @staticmethod
+    def _with_package_details(
+        message: str,
+        preview: TransactionPreview,
+        *,
+        installed: bool,
+    ) -> str:
+        """Keep the actual RPM and DNF5 package changes visible in the result."""
+        rpm_label = "Installed RPM" if installed else "Selected RPM"
+        details = [f"{rpm_label}: {preview.package_path.name}"]
+        if preview.items:
+            details.append("DNF5 package changes:")
+            for item in preview.items[:8]:
+                version = f"{item.version}-{item.release}.{item.architecture}"
+                details.append(f"• {item.action}: {item.name}-{version}")
+            remaining = len(preview.items) - 8
+            if remaining > 0:
+                details.append(f"• and {remaining} more package action(s)")
+        return "\\n\\n".join(["\\n".join(details), message])
 
     def _show_result(self, title: str, message: str, is_error: bool) -> None:
         self.set_default_size(440, 280)
