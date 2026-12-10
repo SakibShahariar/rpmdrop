@@ -111,6 +111,17 @@ def main() -> None:
     assert "Installed RPM: example-2.0-1.fc45.x86_64.rpm" in result_text
     assert "Install: example-2.0-1.fc45.x86_64" in result_text
     assert "Installation completed successfully." in result_text
+    quick_window._show_result("Installation completed", result_text, False)
+    success_icon = quick_window._result_icon_name(False)
+    icon_theme = Gtk.IconTheme.get_for_display(quick_window.get_display())
+    assert icon_theme.has_icon(success_icon), success_icon
+    assert quick_window.package_icon.get_pixel_size() == 44
+    assert quick_window.package_icon.has_css_class("success")
+    assert not quick_window.package_icon.has_css_class("dim-label")
+    quick_window._show_result("Installation failed", "Test failure", True)
+    error_icon = quick_window._result_icon_name(True)
+    assert icon_theme.has_icon(error_icon), error_icon
+    assert quick_window.package_icon.has_css_class("error")
     assert not hasattr(quick_window, "history_button")
     assert not hasattr(quick_window, "preview_button")
     with (
