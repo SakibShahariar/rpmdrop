@@ -27,19 +27,18 @@ Requires(postun): desktop-file-utils
 %description
 RpmDrop is a lightweight GTK 4 and libadwaita application for inspecting
 local RPM packages and previewing DNF5 dependency transactions before
-installation.
+installation. GNOME Files also has a dedicated compact installation frontend.
 
 %package nautilus
-Summary:        Optional GNOME Files context-menu action for RpmDrop
+Summary:        Optional GNOME Files context-menu actions for RpmDrop
 Requires:       %{name} = %{version}-%{release}
 Requires:       nautilus-python
 
 %description nautilus
 Adds optional "Install with RpmDrop" and "Review with RpmDrop" context-menu
-actions to GNOME Files. Both open selected local RPM files in the unprivileged
-RpmDrop application. The streamlined action skips the detailed transaction
-screen only for warning-free transactions without removals; signature checks,
-explicit confirmation, Polkit authorization, and transaction revalidation remain.
+actions to GNOME Files. Install launches the dedicated lightweight installer;
+Review launches the full application. Both remain unprivileged and use DNF5
+for authorization, transaction revalidation, and package installation.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -67,6 +66,7 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 
 %files -f %{pyproject_files}
 %{_bindir}/rpmdrop
+%{_bindir}/rpmdrop-install
 %license LICENSE
 %doc README.md
 %{_datadir}/applications/io.github.sakibshahariar.RpmDrop.desktop
@@ -79,9 +79,10 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 
 %changelog
 * Thu Dec 10 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
-- Add the optional GNOME Files context-menu integration.
-- Route every Files action through the reviewed RpmDrop transaction workflow.
-- Remove the redundant direct-install fast path and its RPM Python binding.
+- Add a dedicated compact GNOME Files installation frontend.
+- Keep the full RpmDrop application for explicit package and transaction review.
+- Use RPM signature and file-identity checks with DNF5 revalidation.
+- Retain unprivileged installation, Polkit authorization, progress, and cancellation.
 - Fix install-failure reporting, signature classification precedence,
   and transaction outcome-unknown handling.
 * Mon Nov 16 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.1.0-1
