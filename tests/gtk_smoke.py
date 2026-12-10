@@ -67,6 +67,9 @@ def main() -> None:
     )
     window._display_package(info)
     assert _markup_safe("x < y & z") == "x &lt; y &amp; z"
+    install_application = RpmDropApplication(install_mode=True)
+    assert install_application.get_application_id().endswith(".Install")
+    assert RpmDropApplication().get_application_id() == "io.github.sakibshahariar.RpmDrop"
     vendor_rows = [row for row in window._rows if row.get_title() == "Vendor"]
     assert vendor_rows and "&lt;" in vendor_rows[0].get_subtitle()
     print("gtk-smoke: package details constructed", flush=True)
@@ -114,6 +117,37 @@ def main() -> None:
         warnings=(),
         session_path="/session/1",
         signature=SignatureInfo("trusted", "Trusted", "Verified.", ""),
+    )
+
+    safe_preview = TransactionPreview(
+        package_path=Path("/tmp/example.rpm"),
+        items=(
+            TransactionItem(
+                action="Install",
+                reason="User",
+                name="example",
+                epoch="0",
+                version="1.0",
+                release="1.fc45",
+                architecture="noarch",
+                repository="updates",
+                download_size=1024,
+                install_size=2048,
+            ),
+        ),
+        warnings=(),
+        session_path="/session/2",
+        signature=SignatureInfo("trusted", "Trusted", "Verified.", ""),
+    )
+    assert RpmDropWindow._quick_install_is_safe(safe_preview)
+    assert not RpmDropWindow._quick_install_is_safe(
+        replace(safe_preview, warnings=("Repository metadata warning",))
+    )
+    assert not RpmDropWindow._quick_install_is_safe(
+        replace(safe_preview, items=preview.items)
+    )
+    assert not RpmDropWindow._quick_install_is_safe(
+        replace(safe_preview, signature=SignatureInfo("signature-failed", "Failed", "Bad signature.", ""))
     )
 
     window.present()
