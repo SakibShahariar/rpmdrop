@@ -7,7 +7,7 @@ import os
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 
 RPM_ATTRIBUTES = ",".join(
@@ -37,6 +37,7 @@ class RpmDropPage(Gtk.Box):
         self._cancellable: Gio.Cancellable | None = None
         self._monitor: Gio.FileMonitor | None = None
         self._monitor_handler = None
+        self._watching_downloads_parent = False
         self._refresh_source = 0
         self._generation = 0
         self._closed = False
@@ -112,24 +113,46 @@ class RpmDropPage(Gtk.Box):
         self.content_stack.add_named(scroller, "files")
         content.append(self.content_stack)
 
+        drop_target = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop_target.connect("drop", self._on_files_dropped)
+        self.add_controller(drop_target)
+
         self._start_monitor()
         self.refresh()
 
     def _start_monitor(self) -> None:
+        if self._monitor is not None:
+            self._monitor.cancel()
+            self._monitor = None
         try:
             self._monitor = self._downloads.monitor_directory(
                 Gio.FileMonitorFlags.WATCH_MOVES, None
             )
-            self._monitor_handler = self._monitor.connect(
-                "changed", self._on_downloads_changed
-            )
+            self._watching_downloads_parent = False
         except GLib.Error:
-            # The directory may not exist yet. Refresh still works and the user
-            # can create Downloads; no polling loop is kept alive for this case.
-            self._monitor = None
+            # If Downloads is absent, watch the home directory so its creation
+            # is noticed without keeping a polling timer alive.
+            try:
+                home = Gio.File.new_for_path(GLib.get_home_dir())
+                self._monitor = home.monitor_directory(Gio.FileMonitorFlags.NONE, None)
+                self._watching_downloads_parent = True
+            except GLib.Error:
+                self._monitor = None
+                return
+        self._monitor_handler = self._monitor.connect(
+            "changed", self._on_downloads_changed
+        )
 
-    def _on_downloads_changed(self, *_args) -> None:
-        if self._closed or self._refresh_source:
+    def _on_downloads_changed(self, _monitor, file, other_file, *_args) -> None:
+        if self._closed:
+            return
+        if self._watching_downloads_parent:
+            names = {file.get_basename() if file else None,
+                     other_file.get_basename() if other_file else None}
+            if self._downloads.get_basename() not in names:
+                return
+            self._start_monitor()
+        if self._refresh_source:
             return
         self._refresh_source = GLib.timeout_add(180, self._debounced_refresh)
 
@@ -246,7 +269,7 @@ class RpmDropPage(Gtk.Box):
             labels.set_hexpand(True)
             name = Gtk.Label(label=info.get_name())
             name.set_xalign(0)
-            name.set_ellipsize(3)
+            name.set_ellipsize(Pango.EllipsizeMode.END)
             labels.append(name)
             size = Gtk.Label(label=GLib.format_size(info.get_size()))
             size.add_css_class("dim-label")
@@ -295,7 +318,26 @@ class RpmDropPage(Gtk.Box):
         app_info = Gio.AppInfo.create_from_commandline(
             command, "RpmDrop", Gio.AppInfoCreateFlags.NONE
         )
-        app_info.launch(files, None)
+        try:
+            app_info.launch(files, None)
+        except GLib.Error:
+            self.empty_label.set_text("RpmDrop could not be started. Check that it is installed.")
+            self.content_stack.set_visible_child_name("empty")
+
+    def _on_files_dropped(self, _target, value, _x, _y) -> bool:
+        try:
+            dropped = value.get_files()
+        except (AttributeError, TypeError):
+            return False
+        files = [
+            file for file in dropped
+            if file.get_uri_scheme() == "file"
+            and file.get_basename().lower().endswith(".rpm")
+        ]
+        if not files:
+            return False
+        self._launch("rpmdrop", files)
+        return True
 
     def _on_choose_clicked(self, *_args) -> None:
         dialog = Gtk.FileChooserNative.new(
