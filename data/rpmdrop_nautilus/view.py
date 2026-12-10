@@ -5,13 +5,13 @@ from __future__ import annotations
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gio, GLib, Gtk, Pango
 
 
 class RpmDropPage(Gtk.Box):
     """Show only the RPMs selected by the user; never browse Downloads."""
 
-    def __init__(self, parent_window: Gtk.Window, on_back):
+    def __init__(self, on_back):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16)
         self._files: list[Gio.File] = []
         self._on_back = on_back
@@ -51,7 +51,6 @@ class RpmDropPage(Gtk.Box):
         review.connect("clicked", self._on_review_clicked)
         actions.append(review)
 
-        self._parent_window = parent_window
 
     def set_files(self, files: list[Gio.File]) -> None:
         self._files = list(files)
@@ -75,7 +74,7 @@ class RpmDropPage(Gtk.Box):
             labels.set_hexpand(True)
             name = Gtk.Label(label=file.get_basename() or "RPM package")
             name.set_xalign(0)
-            name.set_ellipsize(3)
+            name.set_ellipsize(Pango.EllipsizeMode.END)
             labels.append(name)
             path = Gtk.Label(label=file.get_path() or file.get_uri())
             path.add_css_class("dim-label")
