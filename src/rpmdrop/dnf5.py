@@ -57,6 +57,18 @@ class TransactionPreview:
     fingerprint: str = ""
 
 
+def transaction_is_safe_for_compact_install(preview: TransactionPreview) -> bool:
+    """Only bypass detailed review for warning-free transactions without removals."""
+    removal_actions = {"remove", "erase", "obsolete", "obsoleted", "replaced"}
+    return (
+        bool(preview.items)
+        and not preview.warnings
+        and all(item.action.lower() not in removal_actions for item in preview.items)
+        and preview.signature is not None
+        and preview.signature.status not in BLOCKED_SIGNATURE_STATUSES
+    )
+
+
 def _dbus_module() -> Any:
     try:
         return importlib.import_module("dbus")
