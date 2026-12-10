@@ -78,10 +78,9 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 
 %changelog
 * Thu Dec 10 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
-- Route the Files action through the reviewed RpmDrop transaction workflow.
+- Add the optional GNOME Files context-menu integration.
+- Route every Files action through the reviewed RpmDrop transaction workflow.
 - Remove the redundant direct-install fast path and its RPM Python binding.
-* Tue Dec 01 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
-- Add Nautilus "Install RPM..." action for trusted packages.
 - Fix install-failure reporting, signature classification precedence,
   and transaction outcome-unknown handling.
 * Mon Nov 16 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.1.0-1
