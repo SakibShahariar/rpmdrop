@@ -15,6 +15,8 @@ class RpmDropPage(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=16)
         self._files: list[Gio.File] = []
         self._on_back = on_back
+        self.set_hexpand(True)
+        self.set_vexpand(True)
         self.set_margin_top(32)
         self.set_margin_bottom(28)
         self.set_margin_start(32)
@@ -26,7 +28,7 @@ class RpmDropPage(Gtk.Box):
         self.append(heading)
 
         description = Gtk.Label(
-            label="Review the selected package in RpmDrop before changing your system."
+            label="The selected RPM will be checked and its DNF5 transaction prepared before installation."
         )
         description.add_css_class("dim-label")
         description.set_xalign(0)
@@ -46,10 +48,10 @@ class RpmDropPage(Gtk.Box):
         back.connect("clicked", lambda *_args: self._on_back(self))
         actions.append(back)
 
-        review = Gtk.Button(label="Install")
-        review.add_css_class("suggested-action")
-        review.connect("clicked", self._on_install_clicked)
-        actions.append(review)
+        install = Gtk.Button(label="Install")
+        install.add_css_class("suggested-action")
+        install.connect("clicked", self._on_install_clicked)
+        actions.append(install)
 
 
     def set_files(self, files: list[Gio.File]) -> None:
