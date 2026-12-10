@@ -84,6 +84,33 @@ def main() -> None:
     assert not quick_window.close_button.get_visible()
     assert not quick_window.cancel_button.get_visible()
     assert not hasattr(quick_window, "details")
+    result_text = quick_window._with_package_details(
+        "Installation completed successfully.",
+        TransactionPreview(
+            package_path=Path("/tmp/example-2.0-1.fc45.x86_64.rpm"),
+            items=(
+                TransactionItem(
+                    action="Install",
+                    reason="User",
+                    name="example",
+                    epoch="0",
+                    version="2.0",
+                    release="1.fc45",
+                    architecture="x86_64",
+                    repository="updates",
+                    download_size=1024,
+                    install_size=2048,
+                ),
+            ),
+            warnings=(),
+            session_path="/session/result",
+            signature=SignatureInfo("trusted", "Trusted", "Verified.", ""),
+        ),
+        installed=True,
+    )
+    assert "Installed RPM: example-2.0-1.fc45.x86_64.rpm" in result_text
+    assert "Install: example-2.0-1.fc45.x86_64" in result_text
+    assert "Installation completed successfully." in result_text
     assert not hasattr(quick_window, "history_button")
     assert not hasattr(quick_window, "preview_button")
     with (
