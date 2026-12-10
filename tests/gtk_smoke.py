@@ -97,7 +97,10 @@ def main() -> None:
         safe_preview,
         warnings=("Repository metadata needs attention",),
     )
-    with patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline") as create_app:
+    with (
+        patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline") as create_app,
+        patch("rpmdrop.quick_install.threading.Thread") as thread,
+    ):
         quick_window._show_review_required(review_preview)
         review_dialog = quick_window.dialog
         assert isinstance(review_dialog, Adw.AlertDialog)
@@ -107,6 +110,15 @@ def main() -> None:
         create_app.assert_not_called()
         quick_window._on_review_response(review_dialog, "cancel", review_preview)
         create_app.assert_not_called()
+        thread.assert_called_once()
+    quick_window = QuickInstallWindow(quick_application)
+    with (
+        patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline", return_value=MagicMock()) as create_app,
+        patch("rpmdrop.quick_install.threading.Thread"),
+    ):
+        quick_window._on_review_response(None, "review", review_preview)
+        create_app.assert_called_once()
+        create_app.return_value.launch.assert_called_once()
     quick_window.destroy()
     quick_application.quit()
     vendor_rows = [row for row in window._rows if row.get_title() == "Vendor"]
