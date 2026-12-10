@@ -18,6 +18,8 @@ from typing import Any
 from rpmdrop.package import (
     PackageInspectionError,
     SignatureInfo,
+    file_fingerprint,
+    inspect_signature,
     verify_package_identity,
 )
 
@@ -107,12 +109,13 @@ def resolve_local_rpm(
     *,
     expected_signature: SignatureInfo | None = None,
     expected_fingerprint: str = "",
+    capture_identity: bool = False,
 ) -> TransactionPreview:
     """Resolve a local RPM with dnf5daemon without executing the transaction.
 
-    When the caller supplies the signature and fingerprint from inspection,
-    they are re-checked here so a swapped file cannot inherit a stale trust
-    decision.
+    When requested, capture signature and file identity here while the DNF5
+    session starts. This avoids the full descriptive RPM metadata query in the
+    compact Files installer. Supplied identity values are always re-checked.
     """
     path = Path(package_path).expanduser().resolve()
     if path.suffix.lower() != ".rpm" or not path.is_file():
@@ -128,21 +131,27 @@ def resolve_local_rpm(
             dbus_interface=f"{bus_name}.SessionManager",
         )
         # Repository initialization can be the slowest part of opening a
-        # DNF5 session. Hashing the selected RPM at the same time hides that
-        # disk I/O behind session startup without weakening the identity check.
-        if expected_signature is not None or expected_fingerprint:
+        # DNF5 session. Run the file identity check concurrently with it.
+        verified_signature = expected_signature
+        verified_fingerprint = expected_fingerprint
+        if expected_signature is not None or expected_fingerprint or capture_identity:
             with ThreadPoolExecutor(max_workers=1) as executor:
-                identity_check = executor.submit(
-                    verify_package_identity,
-                    path,
-                    expected_signature,
-                    expected_fingerprint,
-                )
+                if capture_identity and expected_signature is None and not expected_fingerprint:
+                    identity_check = executor.submit(_inspect_package_identity, path)
+                else:
+                    identity_check = executor.submit(
+                        verify_package_identity,
+                        path,
+                        expected_signature,
+                        expected_fingerprint,
+                    )
                 session_path = session_manager.open_session(
                     dbus.Dictionary({}, signature="sv")
                 )
                 try:
-                    identity_check.result()
+                    identity = identity_check.result()
+                    if capture_identity and expected_signature is None and not expected_fingerprint:
+                        verified_signature, verified_fingerprint = identity
                 except (PackageInspectionError, OSError) as error:
                     raise TransactionResolutionError(str(error)) from error
         else:
@@ -193,8 +202,8 @@ def resolve_local_rpm(
             items,
             warnings,
             str(session_path),
-            expected_signature,
-            expected_fingerprint,
+            verified_signature,
+            verified_fingerprint,
         )
     except TransactionResolutionError:
         if session_path is not None:
