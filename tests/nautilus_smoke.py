@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import builtins
+import faulthandler
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,6 +36,7 @@ class FakeFileInfo:
 
 
 def main() -> None:
+    faulthandler.enable()
     extension_path = Path(
         "/usr/share/nautilus-python/extensions/nautilus-rpmdrop.py"
     )
@@ -57,8 +59,11 @@ def main() -> None:
     if not hasattr(module.RpmDropMenuProvider, "_on_activate"):
         raise SystemExit("The existing Review callback compatibility alias is missing.")
     page_type = importlib.import_module("rpmdrop_nautilus.view").RpmDropPage
+    print("Nautilus smoke: initializing GTK", flush=True)
     Gtk.init()
+    print("Nautilus smoke: constructing embedded page", flush=True)
     page = page_type(None)
+    print("Nautilus smoke: embedded page constructed", flush=True)
     if page.get_first_child() is None:
         raise SystemExit("The embedded Nautilus page has no content.")
     page.close()
