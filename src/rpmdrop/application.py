@@ -51,6 +51,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         self.set_resizable(True)
 
         self._pending_paths: list[str] = []
+        self._install_without_review = install_mode
         self._deferred_paths: list[str] = []
         self._inspection_active = False
         self._resolving_active = False
@@ -338,9 +339,21 @@ class RpmDropWindow(Adw.ApplicationWindow):
         """Queue one path for inspection; retained for desktop file opening."""
         self.inspect_paths([path])
 
-    def inspect_paths(self, paths: list[str]) -> None:
+    def inspect_paths(
+        self,
+        paths: list[str],
+        *,
+        install_without_review: bool = False,
+    ) -> None:
         """Inspect paths sequentially without blocking the GTK main loop."""
         valid_paths = [str(Path(path).expanduser()) for path in paths if path]
+        if install_without_review and len(valid_paths) != 1:
+            self.status.set_text(
+                "Install without review accepts one RPM at a time. "
+                "Use Review with RpmDrop for multiple packages."
+            )
+            return
+        self._install_without_review = install_without_review
         if not valid_paths:
             return
         if (
@@ -412,10 +425,119 @@ class RpmDropWindow(Adw.ApplicationWindow):
             self.package_icon.set_from_icon_name("dialog-error-symbolic")
         elif info is not None:
             self._display_package(info)
+            if self._install_without_review:
+                self._on_install_without_review()
 
         self._inspection_active = False
         self._start_next_inspection()
         return GLib.SOURCE_REMOVE
+
+    def _on_install_without_review(self) -> None:
+        """Resolve a Files fast-install request without displaying package details."""
+        if (
+            self.current_package_path is None
+            or self._preview_dialog is not None
+            or self._active_preview is not None
+            or self._install_dialog is not None
+        ):
+            return
+        path = self.current_package_path
+        signature = self.current_signature
+        fingerprint = self.current_fingerprint
+        self._resolving_active = True
+        self.open_button.set_sensitive(False)
+        self.status.set_text("Checking dependencies before installation…")
+        self.spinner.set_visible(True)
+        threading.Thread(
+            target=self._resolve_in_background,
+            args=(path, signature, fingerprint),
+            daemon=True,
+        ).start()
+
+    @staticmethod
+    def _quick_install_is_safe(preview: TransactionPreview) -> bool:
+        """Only bypass detailed review for a warning-free, non-erasing transaction."""
+        removal_actions = {"remove", "erase", "obsolete", "obsoleted", "replaced"}
+        return (
+            bool(preview.items)
+            and not preview.warnings
+            and all(item.action.lower() not in removal_actions for item in preview.items)
+            and preview.signature is not None
+            and preview.signature.status not in BLOCKED_SIGNATURE_STATUSES
+        )
+
+    def _show_quick_install_confirmation(self, preview: TransactionPreview) -> None:
+        """Ask for a concise explicit confirmation while retaining normal safeguards."""
+        signature = preview.signature
+        if signature is None:
+            self._install_without_review = False
+            self._show_transaction_preview(preview)
+            return
+        dialog = Adw.AlertDialog.new(
+            "Install with RpmDrop?",
+            f"Install { _markup_safe(preview.package_path.name) } and its "
+            f"{len(preview.items) - 1} resolved package change(s)? "
+            "No packages will be removed. DNF5 will revalidate the transaction "
+            "before requesting authorization.",
+        )
+        dialog.set_content_width(460)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("install", "Install")
+        dialog.set_close_response("cancel")
+        dialog.set_default_response("cancel")
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        content.set_margin_top(12)
+        content.set_margin_bottom(12)
+        content.set_margin_start(12)
+        content.set_margin_end(12)
+        trust = Gtk.Label(label=signature.explanation)
+        trust.set_xalign(0)
+        trust.set_wrap(True)
+        trust.add_css_class(
+            "warning" if signature.status in {"unsigned", "unknown-key"} else "dim-label"
+        )
+        content.append(trust)
+        acknowledgement_text = (
+            "I understand the package signature warning and still want to install."
+            if signature.status in {"unsigned", "unknown-key"}
+            else "I confirm that I want to install this package and its dependencies."
+        )
+        acknowledgement = Gtk.CheckButton(label=acknowledgement_text)
+        content.append(acknowledgement)
+        dialog.set_response_enabled("install", False)
+        acknowledgement.connect(
+            "toggled",
+            lambda check: dialog.set_response_enabled("install", check.get_active()),
+        )
+        dialog.set_extra_child(content)
+        self._preview_dialog = dialog
+        dialog.connect(
+            "response",
+            self._on_quick_install_response,
+            preview,
+            acknowledgement,
+        )
+        dialog.present(self)
+
+    def _on_quick_install_response(
+        self,
+        _dialog: Adw.AlertDialog,
+        response: str,
+        preview: TransactionPreview,
+        acknowledgement: Gtk.CheckButton,
+    ) -> None:
+        self._preview_dialog = None
+        proceed = response == "install" and acknowledgement.get_active()
+        self._install_without_review = False
+        if proceed:
+            self._start_installation(preview)
+            return
+        threading.Thread(
+            target=self._close_preview_session_in_background,
+            args=(preview,),
+            daemon=True,
+        ).start()
+        self._flush_deferred_paths()
 
     def _on_preview_clicked(self, _button: Gtk.Button) -> None:
         if (
@@ -475,7 +597,11 @@ class RpmDropWindow(Adw.ApplicationWindow):
             return GLib.SOURCE_REMOVE
         if preview is not None:
             self.status.set_text("Transaction preview ready — no changes made.")
-            self._show_transaction_preview(preview)
+            if self._install_without_review and self._quick_install_is_safe(preview):
+                self._show_quick_install_confirmation(preview)
+            else:
+                self._install_without_review = False
+                self._show_transaction_preview(preview)
         return GLib.SOURCE_REMOVE
 
     def _show_transaction_preview(self, preview: TransactionPreview) -> None:
@@ -918,9 +1044,15 @@ class RpmDropWindow(Adw.ApplicationWindow):
 
 
 class RpmDropApplication(Adw.Application):
-    def __init__(self):
+    def __init__(self, install_mode: bool = False):
+        self.install_mode = install_mode
+        application_id = "io.github.sakibshahariar.RpmDrop"
+        if install_mode:
+            # Keep the one-shot Files action separate from an already-running
+            # review window so its launch mode cannot leak into normal opens.
+            application_id += ".Install"
         super().__init__(
-            application_id="io.github.sakibshahariar.RpmDrop",
+            application_id=application_id,
             flags=Gio.ApplicationFlags.HANDLES_OPEN,
         )
         self.window: RpmDropWindow | None = None
@@ -934,7 +1066,7 @@ class RpmDropApplication(Adw.Application):
         self.do_activate()
         if self.window:
             paths = [file.get_path() for file in files if file.get_path()]
-            self.window.inspect_paths(paths)
+            self.window.inspect_paths(paths, install_without_review=self.install_mode)
 
 
 def main() -> int:
@@ -951,5 +1083,9 @@ def main() -> int:
             "DNF5 progress signals and transaction completion may not be reported.",
             file=sys.stderr,
         )
+    arguments = list(sys.argv[1:])
+    install_mode = "--install" in arguments
+    if install_mode:
+        arguments.remove("--install")
     Adw.init()
-    return RpmDropApplication().run(sys.argv)
+    return RpmDropApplication(install_mode=install_mode).run([sys.argv[0], *arguments])
