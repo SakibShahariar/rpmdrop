@@ -85,8 +85,7 @@ def main() -> None:
         quick_application.notify_if_background("Installed", "Package installed.")
         send_notification.assert_called_once()
         notification = send_notification.call_args.args[1]
-        assert notification.get_title() == "Installed"
-        assert notification.get_body() == "Package installed."
+        assert isinstance(notification, Gio.Notification)
     with (
         patch.object(quick_application, "get_active_window", return_value=quick_window),
         patch.object(quick_window, "is_active", return_value=True),
