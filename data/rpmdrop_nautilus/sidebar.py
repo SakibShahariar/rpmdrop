@@ -16,19 +16,35 @@ _LOG = logging.getLogger("rpmdrop.nautilus")
 
 
 def _find_sidebar_listbox(sidebar):
-    for widget in all_widgets(sidebar):
-        buildable_id = (
-            widget.get_buildable_id() if hasattr(widget, "get_buildable_id") else None
-        )
-        if buildable_id == "places_sidebar" or widget.get_name() == "places_sidebar":
-            for child in all_widgets(widget):
-                if isinstance(child, Gtk.ListBox) and child.get_name() != "sidebar_rpmdrop_listbox":
-                    return child
-    for widget in all_widgets(sidebar):
-        if isinstance(widget, Gtk.ListBox) and widget.get_name() != "sidebar_rpmdrop_listbox":
-            return widget
-    return None
-
+    places_sidebar = next(
+        (
+            widget for widget in all_widgets(sidebar)
+            if (
+                (widget.get_buildable_id() if hasattr(widget, "get_buildable_id") else None)
+                == "places_sidebar"
+                or widget.get_name() == "places_sidebar"
+                or type(widget).__name__ == "NautilusSidebar"
+            )
+        ),
+        None,
+    )
+    search_root = places_sidebar or sidebar
+    excluded = {"sidebar_rpmdrop_listbox", "sidebar_my_computer_listbox"}
+    for css_class in ("navigation-sidebar", "places-sidebar-list"):
+        for widget in all_widgets(search_root):
+            if (
+                isinstance(widget, Gtk.ListBox)
+                and widget.get_name() not in excluded
+                and widget.has_css_class(css_class)
+            ):
+                return widget
+    return next(
+        (
+            widget for widget in all_widgets(search_root)
+            if isinstance(widget, Gtk.ListBox) and widget.get_name() not in excluded
+        ),
+        None,
+    )
 
 def _find_scrolled_window(sidebar, listbox):
     for widget in all_widgets(sidebar):
