@@ -53,6 +53,10 @@ def main() -> None:
         spec.loader.exec_module(module)
 
     provider = module.RpmDropMenuProvider()
+    if not hasattr(module.RpmDropMenuProvider, "_on_activate"):
+        raise SystemExit("The existing Review callback compatibility alias is missing.")
+    if not hasattr(importlib.import_module("rpmdrop_nautilus.view"), "RpmDropPage"):
+        raise SystemExit("The embedded Nautilus page could not be imported.")
     selected_paths = [
         "/tmp/first package.rpm",
         "/tmp/বাংলা-package.RPM",
@@ -85,14 +89,15 @@ def main() -> None:
         ),
         AppInfoCreateFlags=Gio.AppInfoCreateFlags,
     )
-    original_gio = module.Gio
-    module.Gio = fake_gio
+    extension_main = importlib.import_module("rpmdrop_nautilus.main")
+    original_gio = extension_main.Gio
+    extension_main.Gio = fake_gio
     try:
         locations = [Gio.File.new_for_path(selected_paths[0])]
         module.RpmDropMenuProvider._on_install_activate(single_selection[0], locations)
         module.RpmDropMenuProvider._on_activate(single_selection[1], locations)
     finally:
-        module.Gio = original_gio
+        extension_main.Gio = original_gio
 
     calls = fake_gio.AppInfo.create_from_commandline.call_args_list
     if [call.args[0] for call in calls] != ["rpmdrop-install", "rpmdrop"]:
