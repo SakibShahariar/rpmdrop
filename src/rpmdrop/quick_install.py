@@ -144,7 +144,15 @@ class QuickInstallWindow(Adw.ApplicationWindow):
             f"{preview.package_path.name}\n"
             f"{len(preview.items)} package action(s). No packages will be removed."
         )
-        self._show_confirmation(preview)
+        application = self.get_application()
+        if (
+            application.skip_confirmation
+            and preview.signature is not None
+            and preview.signature.status == "trusted"
+        ):
+            self._start_installation(preview)
+        else:
+            self._show_confirmation(preview)
         return GLib.SOURCE_REMOVE
 
     @staticmethod
@@ -414,7 +422,8 @@ class QuickInstallWindow(Adw.ApplicationWindow):
 
 
 class QuickInstallApplication(Adw.Application):
-    def __init__(self):
+    def __init__(self, *, skip_confirmation: bool = False):
+        self.skip_confirmation = skip_confirmation
         super().__init__(
             application_id="io.github.sakibshahariar.RpmDrop.Install",
             flags=Gio.ApplicationFlags.HANDLES_OPEN,
@@ -483,8 +492,14 @@ def main() -> int:
             "DNF5 completion signals may not be reported.",
             file=sys.stderr,
         )
+    arguments = list(sys.argv[1:])
+    skip_confirmation = "--yes" in arguments
+    if skip_confirmation:
+        arguments.remove("--yes")
     Adw.init()
-    return QuickInstallApplication().run([sys.argv[0], *sys.argv[1:]])
+    return QuickInstallApplication(skip_confirmation=skip_confirmation).run(
+        [sys.argv[0], *arguments]
+    )
 
 
 if __name__ == "__main__":
