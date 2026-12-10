@@ -143,7 +143,7 @@ jobs:
           test -f /usr/share/icons/hicolor/scalable/apps/io.github.sakibshahariar.RpmDrop.svg
           test -f /usr/share/icons/hicolor/symbolic/apps/io.github.sakibshahariar.RpmDrop-symbolic.svg
           test -f /usr/share/nautilus-python/extensions/nautilus-rpmdrop.py
-          for module in __init__.py common.py main.py sidebar.py view.py; do
+          for module in __init__.py common.py main.py view.py; do
             test -f "/usr/share/nautilus-python/extensions/rpmdrop_nautilus/$module"
           done
           xvfb-run -a dbus-run-session -- python3 tests/nautilus_smoke.py
