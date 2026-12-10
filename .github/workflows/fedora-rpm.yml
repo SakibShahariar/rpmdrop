@@ -146,7 +146,7 @@ jobs:
           for module in __init__.py common.py main.py sidebar.py view.py; do
             test -f "/usr/share/nautilus-python/extensions/rpmdrop_nautilus/$module"
           done
-          python3 tests/nautilus_smoke.py
+          xvfb-run -a dbus-run-session -- python3 tests/nautilus_smoke.py
 
           # The context-menu integration can be removed independently.
           dnf remove -y rpmdrop-nautilus
