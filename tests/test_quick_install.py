@@ -38,9 +38,14 @@ def test_compact_path_accepts_only_warning_free_non_erasing_transactions():
     assert not transaction_is_safe_for_compact_install(
         replace(preview, warnings=("Repository warning",))
     )
-    assert not transaction_is_safe_for_compact_install(replace(preview, action="Remove"))
+    removal = replace(
+        preview,
+        items=(replace(preview.items[0], action="Remove"),),
+    )
+    assert not transaction_is_safe_for_compact_install(removal)
+    blocked_signature = SignatureInfo("signature-failed", "Failed", "Bad.", "")
     assert not transaction_is_safe_for_compact_install(
-        replace(preview, signature=SignatureInfo("signature-failed", "Failed", "Bad.", ""))
+        replace(preview, signature=blocked_signature)
     )
     assert not transaction_is_safe_for_compact_install(replace(preview, signature=None))
 
