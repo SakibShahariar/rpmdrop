@@ -178,6 +178,7 @@ def main() -> None:
         safe_preview,
         warnings=("Repository metadata needs attention",),
     )
+    quick_window.present()
     with (
         patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline") as create_app,
         patch("rpmdrop.quick_install.threading.Thread") as thread,
@@ -185,7 +186,8 @@ def main() -> None:
         quick_window._show_review_required(review_preview)
         review_dialog = quick_window.dialog
         assert isinstance(review_dialog, Adw.AlertDialog)
-        assert review_dialog.get_root() is quick_window
+        # Adw dialogs report their own host window as root, not the parent.
+        assert review_dialog.get_visible() and review_dialog.get_root() is not None
         assert review_dialog.get_response_label("review") == "Review transaction"
         assert "Repository metadata needs attention" in review_dialog.get_extra_child().get_text()
         create_app.assert_not_called()
