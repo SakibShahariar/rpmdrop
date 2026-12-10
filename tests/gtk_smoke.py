@@ -109,7 +109,9 @@ def main() -> None:
         installed=True,
     )
     assert "Installed RPM: example-2.0-1.fc45.x86_64.rpm" in result_text
-    assert "Install: example-2.0-1.fc45.x86_64" in result_text
+    assert "Package changes (1 actions):" in result_text
+    assert "New packages (1):" in result_text
+    assert "• example-2.0-1.fc45.x86_64" in result_text
     assert "Installation completed successfully." in result_text
     quick_window._show_result("Installation completed", result_text, False)
     success_icon = quick_window._result_icon_name(False)
