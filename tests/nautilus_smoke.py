@@ -1,12 +1,12 @@
-"""Smoke-test the installed Nautilus menu provider without launching Nautilus."""
+"""Smoke-test the on-demand Nautilus menu provider and embedded page."""
 
 from __future__ import annotations
 
 import builtins
 import faulthandler
+import importlib
 import importlib.util
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import gi
@@ -37,9 +37,8 @@ class FakeFileInfo:
 
 def main() -> None:
     faulthandler.enable()
-    extension_path = Path(
-        "/usr/share/nautilus-python/extensions/nautilus-rpmdrop.py"
-    )
+    Gtk.init()
+    extension_path = Path("/usr/share/nautilus-python/extensions/nautilus-rpmdrop.py")
     spec = importlib.util.spec_from_file_location("nautilus_rpmdrop", extension_path)
     if spec is None or spec.loader is None:
         raise SystemExit(f"Could not load Nautilus extension: {extension_path}")
@@ -51,24 +50,11 @@ def main() -> None:
             raise ImportError("python3-rpm is intentionally unavailable in this test")
         return original_import(name, *args, **kwargs)
 
-    # The optional Files extension must work without RPM's Python bindings.
     with patch("builtins.__import__", side_effect=import_without_rpm):
         spec.loader.exec_module(module)
 
-    # Nautilus initializes GTK before it instantiates Python extensions.
-    Gtk.init()
     provider = module.RpmDropMenuProvider()
-    if not hasattr(module.RpmDropMenuProvider, "_on_activate"):
-        raise SystemExit("The existing Review callback compatibility alias is missing.")
-    page_type = importlib.import_module("rpmdrop_nautilus.view").RpmDropPage
-    page = page_type(None)
-    if page.get_first_child() is None:
-        raise SystemExit("The embedded Nautilus page has no content.")
-    page.close()
-    selected_paths = [
-        "/tmp/first package.rpm",
-        "/tmp/বাংলা-package.RPM",
-    ]
+    selected_paths = ["/tmp/first package.rpm", "/tmp/বাংলা-package.RPM"]
     selected = [
         FakeFileInfo(selected_paths[0]),
         FakeFileInfo(selected_paths[1]),
@@ -84,37 +70,34 @@ def main() -> None:
 
     single_selection = provider.get_file_items([selected[0]])
     single_labels = [item.get_property("label") for item in single_selection]
-    if single_labels != ["Install with RpmDrop", "Review with RpmDrop"]:
+    if single_labels != [
+        "Quick Install",
+        "Install with RpmDrop",
+        "Review with RpmDrop",
+    ]:
         raise SystemExit(f"Single-selection menu items are incorrect: {single_labels}")
 
     if provider.get_file_items([selected[2], selected[3], selected[4]]):
         raise SystemExit("Remote files, directories, and non-RPM files must be ignored.")
 
-    app_info = MagicMock()
-    fake_gio = SimpleNamespace(
-        AppInfo=SimpleNamespace(
-            create_from_commandline=MagicMock(return_value=app_info),
-        ),
-        AppInfoCreateFlags=Gio.AppInfoCreateFlags,
-    )
     extension_main = importlib.import_module("rpmdrop_nautilus.main")
-    original_gio = extension_main.Gio
-    extension_main.Gio = fake_gio
-    try:
-        locations = [Gio.File.new_for_path(selected_paths[0])]
-        module.RpmDropMenuProvider._on_install_activate(single_selection[0], locations)
-        module.RpmDropMenuProvider._on_activate(single_selection[1], locations)
-    finally:
-        extension_main.Gio = original_gio
+    launch = MagicMock()
+    with patch.object(extension_main.RpmDropExtension, "_launch", launch):
+        provider._on_quick_install(single_selection[0], [Gio.File.new_for_path(selected_paths[0])])
+        provider._on_review(single_selection[2], [Gio.File.new_for_path(selected_paths[0])])
+    commands = [call.args[0] for call in launch.call_args_list]
+    if commands != ["rpmdrop-install --yes", "rpmdrop"]:
+        raise SystemExit(f"Unexpected Nautilus launch commands: {commands}")
 
-    calls = fake_gio.AppInfo.create_from_commandline.call_args_list
-    if [call.args[0] for call in calls] != ["rpmdrop-install", "rpmdrop"]:
-        raise SystemExit(f"Unexpected RpmDrop launch commands: {calls}")
-    if app_info.launch.call_count != 2:
-        raise SystemExit("Both Nautilus actions must launch their dedicated commands.")
-    for call in app_info.launch.call_args_list:
-        if call.args != (locations, None):
-            raise SystemExit(f"Unexpected launch arguments: {call.args}")
+    page_type = importlib.import_module("rpmdrop_nautilus.view").RpmDropPage
+    page = page_type(lambda _page: None)
+    page.set_files([Gio.File.new_for_path(selected_paths[0])])
+    if page.file_list.get_first_child() is None:
+        raise SystemExit("The on-demand installation page did not display its selected RPM.")
+    page.close()
+
+    if hasattr(module.RpmDropMenuProvider, "_on_activate"):
+        raise SystemExit("The obsolete callback alias should not remain after the menu redesign.")
 
 
 if __name__ == "__main__":
