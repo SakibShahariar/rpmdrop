@@ -9,6 +9,7 @@ review application.
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
 import threading
 from pathlib import Path
@@ -38,7 +39,7 @@ from rpmdrop.package import PackageInspectionError
 class QuickInstallWindow(Adw.ApplicationWindow):
     """Small progress surface for the one-shot Nautilus installation flow."""
 
-    def __init__(self, application: "QuickInstallApplication"):
+    def __init__(self, application: QuickInstallApplication):
         super().__init__(application=application)
         self.set_title("Install with RpmDrop")
         self.set_default_size(380, 132)
@@ -207,7 +208,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
     def _close_session_in_background(preview: TransactionPreview) -> None:
         try:
             close_session(preview)
-        except Exception:
+        except TransactionExecutionError:
             pass
 
     def _start_installation(self, preview: TransactionPreview) -> None:
@@ -296,7 +297,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
                     else "failed"
                 )
                 self.history.record(operation_status, packages, error or "")
-            except Exception as caught:
+            except (OSError, sqlite3.Error, ValueError) as caught:
                 history_error = str(caught)
 
         title, message, is_error = install_result_presentation(
