@@ -93,6 +93,20 @@ def main() -> None:
     ):
         quick_application.notify_if_background("Installed", "Package installed.")
         send_notification.assert_not_called()
+    review_preview = replace(
+        safe_preview,
+        warnings=("Repository metadata needs attention",),
+    )
+    with patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline") as create_app:
+        quick_window._show_review_required(review_preview)
+        review_dialog = quick_window.dialog
+        assert isinstance(review_dialog, Adw.AlertDialog)
+        assert review_dialog.get_root() is quick_window
+        assert review_dialog.get_response_label("review") == "Review transaction"
+        assert "Repository metadata needs attention" in review_dialog.get_extra_child().get_text()
+        create_app.assert_not_called()
+        quick_window._on_review_response(review_dialog, "cancel", review_preview)
+        create_app.assert_not_called()
     quick_window.destroy()
     quick_application.quit()
     vendor_rows = [row for row in window._rows if row.get_title() == "Vendor"]

@@ -121,8 +121,20 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         if preview is None:
             self._show_result("Could not prepare installation", "DNF5 returned no transaction.", True)
             return GLib.SOURCE_REMOVE
+        if not preview.items:
+            threading.Thread(
+                target=self._close_session_in_background,
+                args=(preview,),
+                daemon=True,
+            ).start()
+            self._show_result(
+                "Nothing to install",
+                "DNF5 did not resolve any package changes for this RPM.",
+                False,
+            )
+            return GLib.SOURCE_REMOVE
         if not transaction_is_safe_for_compact_install(preview):
-            self._handoff_to_review(preview)
+            self._show_review_required(preview)
             return GLib.SOURCE_REMOVE
 
         self.preview = preview
@@ -135,24 +147,88 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         self._show_confirmation(preview)
         return GLib.SOURCE_REMOVE
 
-    def _handoff_to_review(self, preview: TransactionPreview) -> None:
+    @staticmethod
+    def _review_reasons(preview: TransactionPreview) -> list[str]:
+        reasons = [f"DNF5 warning: {warning}" for warning in preview.warnings]
+        removal_actions = {"remove", "erase", "obsolete", "obsoleted", "replaced"}
+        removals = [
+            item.name for item in preview.items
+            if item.action.lower() in removal_actions
+        ]
+        if removals:
+            reasons.append(
+                "The transaction removes installed packages: " + ", ".join(removals)
+            )
+        signature = preview.signature
+        if signature is None:
+            reasons.append("Package signature information is unavailable.")
+        elif signature.status in {"digest-failed", "signature-failed", "unavailable", "indeterminate"}:
+            reasons.append(signature.explanation or "Package signature verification is blocked.")
+        return reasons or ["This transaction requires a closer review."]
+
+    def _show_review_required(self, preview: TransactionPreview) -> None:
+        self.preview = preview
+        reasons = self._review_reasons(preview)
+        dialog = Adw.AlertDialog.new(
+            "This installation needs review",
+            "RpmDrop found transaction details that should be reviewed before "
+            "installing. The full RpmDrop window will only open if you choose "
+            "Review transaction. Nothing has been installed.",
+        )
+        dialog.set_content_width(440)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("review", "Review transaction")
+        dialog.set_response_appearance("review", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("review")
+        dialog.set_close_response("cancel")
+
+        details = Gtk.Label(label="\n".join(f"• {reason}" for reason in reasons))
+        details.set_xalign(0)
+        details.set_wrap(True)
+        details.set_selectable(True)
+        details.add_css_class("warning")
+        dialog.set_extra_child(details)
+        dialog.connect("response", self._on_review_response, preview)
+        self.dialog = dialog
+        self.spinner.set_visible(False)
+        self.heading.set_text("Review required")
+        self.status.set_text("Choose whether to open the full transaction review.")
+        dialog.present(self)
+
+    def _on_review_response(
+        self,
+        dialog: Adw.AlertDialog,
+        response: str,
+        preview: TransactionPreview,
+    ) -> None:
+        self.dialog = None
         threading.Thread(
             target=self._close_session_in_background,
             args=(preview,),
             daemon=True,
         ).start()
-        app_info = Gio.AppInfo.create_from_commandline(
-            "rpmdrop",
-            "RpmDrop Review",
-            Gio.AppInfoCreateFlags.NONE,
-        )
-        app_info.launch([Gio.File.new_for_path(str(preview.package_path))], None)
+        if response != "review":
+            self.close()
+            return
+        try:
+            app_info = Gio.AppInfo.create_from_commandline(
+                "rpmdrop",
+                "RpmDrop Review",
+                Gio.AppInfoCreateFlags.NONE,
+            )
+            app_info.launch(
+                [Gio.File.new_for_path(str(preview.package_path))],
+                None,
+            )
+        except GLib.Error as error:
+            self._show_result("Could not open transaction review", str(error), True)
+            return
         self.close()
 
     def _show_confirmation(self, preview: TransactionPreview) -> None:
         signature = preview.signature
         if signature is None:
-            self._handoff_to_review(preview)
+            self._show_review_required(preview)
             return
         dialog = Adw.AlertDialog.new(
             "Install this package?",

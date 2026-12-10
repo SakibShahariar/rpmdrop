@@ -32,7 +32,10 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 - [ ] Restart Files after installation (`nautilus -q`), then select one local RPM and choose **Review with RpmDrop**; confirm the application opens with that file.
 - [ ] Select multiple local RPMs and choose **Review with RpmDrop**; confirm RpmDrop queues and inspects them one at a time.
 - [ ] Confirm remote files, directories, and non-RPM files do not expose the context action.
-- [ ] Confirm the Files action opens the normal application and never shows a separate in-Files installation dialog or launches `pkexec dnf`.
+- [ ] Choose **Install with RpmDrop** for one local RPM; confirm the compact installer opens without launching the full application.
+- [ ] Use a transaction with DNF5 warnings or package removals; confirm the compact installer explains why full review is required and opens RpmDrop only after **Review transaction** is selected.
+- [ ] Cancel the review-required prompt; confirm the full application does not open and no package is installed.
+- [ ] Confirm the Files action never launches `pkexec dnf` or a root GUI.
 - [ ] Remove `rpmdrop-nautilus` while keeping `rpmdrop` installed; verify the context action disappears. Reinstall it and verify the action returns.
 - [ ] Confirm package metadata, declared requirements, and signature classification are correct.
 - [ ] Resolve a local RPM and verify that the transaction preview includes all dependencies, actions, architectures, versions, and reported sizes.
