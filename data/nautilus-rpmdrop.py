@@ -12,4 +12,4 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # that would remain after the optional package is removed.
 sys.dont_write_bytecode = True
 
-from rpmdrop_nautilus.main import RpmDropExtension as RpmDropMenuProvider
+from rpmdrop_nautilus.main import RpmDropExtension as RpmDropMenuProvider  # noqa: F401
