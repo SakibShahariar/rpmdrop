@@ -2,7 +2,7 @@
 
 ## User experience
 
-The optional `rpmdrop-nautilus` package adds context-menu actions for local RPM
+The optional `rpmdrop-nautilus` package adds two context-menu actions for local RPM
 files in GNOME Files:
 
 - **Quick Install** starts the compact installer directly. It skips the ordinary
@@ -13,11 +13,9 @@ files in GNOME Files:
 - **Install with RpmDrop** opens a small RpmDrop page inside the current Nautilus
   tab. The page exists only after the user chooses this action and shows only the
   selected RPM; it does not browse Downloads or remain in the sidebar.
-- **Review with RpmDrop** opens the full application for detailed package and
-  transaction inspection. It also supports multi-selection.
 
 The embedded page offers a clear handoff to the full review application and a
-Back to Files action. Navigating to another folder restores Nautilus' normal
+Back to Files action. It accepts multiple selected RPMs. Navigating to another folder restores Nautilus' normal
 view.
 
 ## Architecture
