@@ -48,8 +48,7 @@ def main() -> None:
             raise ImportError("python3-rpm is intentionally unavailable in this test")
         return original_import(name, *args, **kwargs)
 
-    # The optional Files extension must work on systems without RPM's Python
-    # bindings; package verification belongs to the main app's rpmkeys path.
+    # The optional Files extension must work without RPM's Python bindings.
     with patch("builtins.__import__", side_effect=import_without_rpm):
         spec.loader.exec_module(module)
 
@@ -66,7 +65,6 @@ def main() -> None:
         FakeFileInfo("/tmp/not-a-package.txt"),
     ]
 
-    # A single RPM exposes both paths; multi-selection remains review-only.
     menu_items = provider.get_file_items(selected)
     labels = [item.get_property("label") for item in menu_items]
     if labels != ["Review with RpmDrop"]:
@@ -90,21 +88,20 @@ def main() -> None:
     original_gio = module.Gio
     module.Gio = fake_gio
     try:
-        locations = [Gio.File.new_for_path(path) for path in selected_paths[:1]]
+        locations = [Gio.File.new_for_path(selected_paths[0])]
         module.RpmDropMenuProvider._on_install_activate(single_selection[0], locations)
         module.RpmDropMenuProvider._on_activate(single_selection[1], locations)
     finally:
         module.Gio = original_gio
 
     calls = fake_gio.AppInfo.create_from_commandline.call_args_list
-    if [call.args[0] for call in calls] != ["rpmdrop --install", "rpmdrop"]:
+    if [call.args[0] for call in calls] != ["rpmdrop-install", "rpmdrop"]:
         raise SystemExit(f"Unexpected RpmDrop launch commands: {calls}")
     if app_info.launch.call_count != 2:
-        raise SystemExit("Both Nautilus actions must launch RpmDrop.")
+        raise SystemExit("Both Nautilus actions must launch their dedicated commands.")
     for call in app_info.launch.call_args_list:
         if call.args != (locations, None):
             raise SystemExit(f"Unexpected launch arguments: {call.args}")
-
 
 
 if __name__ == "__main__":
