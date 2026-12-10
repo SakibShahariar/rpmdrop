@@ -46,9 +46,9 @@ class RpmDropPage(Gtk.Box):
         back.connect("clicked", lambda *_args: self._on_back(self))
         actions.append(back)
 
-        review = Gtk.Button(label="Open full review")
+        review = Gtk.Button(label="Install")
         review.add_css_class("suggested-action")
-        review.connect("clicked", self._on_review_clicked)
+        review.connect("clicked", self._on_install_clicked)
         actions.append(review)
 
 
@@ -89,10 +89,13 @@ class RpmDropPage(Gtk.Box):
     def present_page(self) -> None:
         self.set_visible(True)
 
-    def _on_review_clicked(self, *_args) -> None:
+    def _on_install_clicked(self, *_args) -> None:
+        if not self._files:
+            return
+        command = "rpmdrop-install" if len(self._files) == 1 else "rpmdrop"
         try:
             app = Gio.AppInfo.create_from_commandline(
-                "rpmdrop", "RpmDrop", Gio.AppInfoCreateFlags.NONE
+                command, "RpmDrop", Gio.AppInfoCreateFlags.NONE
             )
             app.launch(self._files, None)
         except GLib.Error:
