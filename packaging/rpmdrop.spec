@@ -35,10 +35,10 @@ Requires:       %{name} = %{version}-%{release}
 Requires:       nautilus-python
 
 %description nautilus
-Adds optional "Inspect with RpmDrop" and "Install RPM…" context-menu actions
-to GNOME Files. Inspection opens RpmDrop with a full transaction preview;
-installation confirms in Files, then installs trusted packages directly
-with pkexec dnf, without a preview.
+Adds an optional "Review with RpmDrop" context-menu action to GNOME Files.
+The action opens selected local RPM files in the unprivileged RpmDrop
+application, where package verification, DNF5 transaction preview, explicit
+confirmation, and installation follow the same reviewed workflow.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -77,6 +77,9 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %{_datadir}/nautilus-python/extensions/nautilus-rpmdrop.py
 
 %changelog
+* Thu Dec 10 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
+- Route the Files action through the reviewed RpmDrop transaction workflow.
+- Remove the redundant direct-install fast path and its RPM Python binding.
 * Tue Dec 01 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
 - Add Nautilus "Install RPM..." action for trusted packages.
 - Fix install-failure reporting, signature classification precedence,
