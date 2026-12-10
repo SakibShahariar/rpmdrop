@@ -127,9 +127,10 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
 
         state = {"sidebar": None}
         self._windows[window] = state
+        window_ref = weakref.ref(window)
         state["sidebar"] = attach_sidebar(
             window,
-            lambda window_ref=weakref.ref(window): self._on_sidebar_activated(window_ref),
+            lambda: self._on_sidebar_activated(window_ref),
         )
         watch_slots(window, self._on_slot_attached)
         window.connect("notify::active-slot", self._on_active_slot_changed)
@@ -167,7 +168,8 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         slot._rpmdrop_state = state
         slot.connect("notify::location", self._on_slot_location_changed, state)
         stack.connect("notify::visible-child", self._on_slot_visible_child_changed, state)
-        slot.weak_ref(lambda *_args, page_ref=weakref.ref(page): self._close_page(page_ref))
+        page_ref = weakref.ref(page)
+        slot.weak_ref(lambda *_args: self._close_page(page_ref))
         _LOG.debug("Installed embedded page in Nautilus tab")
         return GLib.SOURCE_REMOVE
 
