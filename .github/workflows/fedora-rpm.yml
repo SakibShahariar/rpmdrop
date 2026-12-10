@@ -156,6 +156,7 @@ jobs:
           test ! -e /usr/share/nautilus-python/extensions/rpmdrop_nautilus
           dnf install -y "$nautilus_rpm"
           test -f /usr/share/nautilus-python/extensions/nautilus-rpmdrop.py
+          test -f /usr/share/nautilus-python/extensions/rpmdrop_nautilus/main.py
 
           # Removing the main app also removes the dependent extension.
           dnf remove -y rpmdrop
