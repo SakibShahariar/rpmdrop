@@ -36,19 +36,19 @@ def _preview(signature=None, action="Install", warnings=()):
 def test_compact_path_accepts_only_warning_free_non_erasing_transactions():
     preview = _preview()
     assert transaction_is_safe_for_compact_install(preview)
-    assert not _transaction_is_safe(replace(preview, warnings=("Repository warning",)))
-    assert not _transaction_is_safe(replace(preview, action="Remove"))
-    assert not _transaction_is_safe(
+    assert not transaction_is_safe_for_compact_install(replace(preview, warnings=("Repository warning",)))
+    assert not transaction_is_safe_for_compact_install(replace(preview, action="Remove"))
+    assert not transaction_is_safe_for_compact_install(
         replace(preview, signature=SignatureInfo("signature-failed", "Failed", "Bad.", ""))
     )
-    assert not _transaction_is_safe(replace(preview, signature=None))
+    assert not transaction_is_safe_for_compact_install(replace(preview, signature=None))
 
 
 def test_compact_path_allows_unsigned_only_for_explicit_warning_acknowledgement():
     preview = _preview(
         SignatureInfo("unsigned", "Unsigned", "No signing key was found.", "")
     )
-    assert _transaction_is_safe(preview)
+    assert transaction_is_safe_for_compact_install(preview)
 
 
 def test_identity_inspection_skips_descriptive_rpm_metadata(tmp_path):
@@ -70,11 +70,11 @@ def test_identity_inspection_rejects_a_file_changed_during_signature_check(tmp_p
     rpm.write_bytes(b"sample rpm")
     signature = SignatureInfo("trusted", "Trusted", "Verified.", "")
     with (
-        patch("rpmdrop.quick_install.file_fingerprint", side_effect=["before", "after"]),
-        patch("rpmdrop.quick_install.inspect_signature", return_value=signature),
+        patch("rpmdrop.install_flow.file_fingerprint", side_effect=["before", "after"]),
+        patch("rpmdrop.install_flow.inspect_signature", return_value=signature),
     ):
         try:
-            _inspect_identity(rpm)
+            inspect_install_identity(rpm)
         except PackageInspectionError as error:
             assert "changed while it was being verified" in str(error)
         else:
@@ -86,11 +86,11 @@ def test_identity_inspection_blocks_failed_signature_statuses(tmp_path):
     rpm.write_bytes(b"sample rpm")
     signature = SignatureInfo("digest-failed", "Digest failed", "Do not install.", "")
     with (
-        patch("rpmdrop.quick_install.file_fingerprint", side_effect=["same", "same"]),
-        patch("rpmdrop.quick_install.inspect_signature", return_value=signature),
+        patch("rpmdrop.install_flow.file_fingerprint", side_effect=["same", "same"]),
+        patch("rpmdrop.install_flow.inspect_signature", return_value=signature),
     ):
         try:
-            _inspect_identity(rpm)
+            inspect_install_identity(rpm)
         except PackageInspectionError as error:
             assert "Do not install" in str(error)
         else:
