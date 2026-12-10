@@ -491,13 +491,36 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         rpm_label = "Installed RPM" if installed else "Selected RPM"
         details = [f"{rpm_label}: {preview.package_path.name}"]
         if preview.items:
-            details.append("DNF5 package changes:")
-            for item in preview.items[:8]:
+            groups: dict[str, list[str]] = {}
+            for item in preview.items:
+                action = item.action.strip().lower()
+                reason = item.reason.strip().lower()
+                if action in {"install", "upgrade", "downgrade", "reinstall"}:
+                    group = {
+                        "install": "New packages",
+                        "upgrade": "Upgraded packages",
+                        "downgrade": "Downgraded packages",
+                        "reinstall": "Reinstalled packages",
+                    }[action]
+                    if action == "install" and reason == "dependency":
+                        group = "New dependencies"
+                elif action in {"remove", "erase"}:
+                    group = "Removed packages"
+                elif action in {"obsolete", "obsoleted", "replaced"}:
+                    group = "Replaced or obsoleted packages"
+                else:
+                    group = f"Other changes ({item.action})"
                 version = f"{item.version}-{item.release}.{item.architecture}"
-                details.append(f"• {item.action}: {item.name}-{version}")
-            remaining = len(preview.items) - 8
-            if remaining > 0:
-                details.append(f"• and {remaining} more package action(s)")
+                groups.setdefault(group, []).append(f"{item.name}-{version}")
+
+            details.append(f"Package changes ({len(preview.items)} actions):")
+            for group, packages in groups.items():
+                details.append(f"{group} ({len(packages)}):")
+                for package in packages[:5]:
+                    details.append(f"• {package}")
+                remaining = len(packages) - 5
+                if remaining > 0:
+                    details.append(f"• and {remaining} more")
         return "\n\n".join(["\n".join(details), message])
 
     def _result_icon_name(self, is_error: bool) -> str:
