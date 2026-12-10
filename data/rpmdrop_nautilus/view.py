@@ -46,7 +46,7 @@ class RpmDropPage(Gtk.Box):
         back.connect("clicked", lambda *_args: self._on_back(self))
         actions.append(back)
 
-        review = Gtk.Button(label="Review package")
+        review = Gtk.Button(label="Open full review")
         review.add_css_class("suggested-action")
         review.connect("clicked", self._on_review_clicked)
         actions.append(review)
