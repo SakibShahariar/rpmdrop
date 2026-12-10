@@ -237,7 +237,8 @@ def main() -> None:
         assert review_dialog.get_response_label("review") == "Review transaction"
         assert "Repository metadata needs attention" in review_dialog.get_extra_child().get_text()
         create_app.assert_not_called()
-        quick_window._on_review_response(review_dialog, "cancel", review_preview)
+        with patch.object(quick_window, "close"):
+            quick_window._on_review_response(review_dialog, "cancel", review_preview)
         create_app.assert_not_called()
         thread.assert_called_once()
     quick_window = QuickInstallWindow(quick_application)
