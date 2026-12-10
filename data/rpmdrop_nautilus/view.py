@@ -313,8 +313,7 @@ class RpmDropPage(Gtk.Box):
             return
         self._launch(command, files)
 
-    @staticmethod
-    def _launch(command: str, files: list[Gio.File]) -> None:
+    def _launch(self, command: str, files: list[Gio.File]) -> None:
         app_info = Gio.AppInfo.create_from_commandline(
             command, "RpmDrop", Gio.AppInfoCreateFlags.NONE
         )
@@ -357,7 +356,12 @@ class RpmDropPage(Gtk.Box):
         def on_response(native_dialog, response):
             if response == Gtk.ResponseType.ACCEPT:
                 model = native_dialog.get_files()
-                files = [model.get_item(i) for i in range(model.get_n_items())]
+                files = [
+                    model.get_item(i)
+                    for i in range(model.get_n_items())
+                    if model.get_item(i).get_uri_scheme() == "file"
+                    and model.get_item(i).get_basename().lower().endswith(".rpm")
+                ]
                 if files:
                     self._launch("rpmdrop", files)
             native_dialog.destroy()
