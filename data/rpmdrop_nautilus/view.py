@@ -232,6 +232,7 @@ class RpmDropPage(Gtk.Box):
         self._clear_rows()
         if error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.NOT_FOUND):
             self.empty_label.set_text("Your Downloads folder does not exist yet.")
+            self._start_monitor()
         elif error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED):
             return
         else:
