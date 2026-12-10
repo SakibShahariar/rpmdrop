@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from rpmdrop.package import BLOCKED_SIGNATURE_STATUSES
 from rpmdrop.dnf5 import TransactionPreview
+from rpmdrop.package import BLOCKED_SIGNATURE_STATUSES
 
 
 _REMOVAL_ACTIONS = {"remove", "erase", "obsolete", "obsoleted", "replaced"}
