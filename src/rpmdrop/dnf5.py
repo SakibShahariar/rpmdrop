@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from rpmdrop.package import (
+    BLOCKED_SIGNATURE_STATUSES,
     PackageInspectionError,
     SignatureInfo,
     file_fingerprint,
@@ -113,6 +114,8 @@ def _inspect_package_identity(path: Path) -> tuple[SignatureInfo, str]:
         raise PackageInspectionError(
             "The RPM file changed while it was being verified. Try again."
         )
+    if signature.status in BLOCKED_SIGNATURE_STATUSES:
+        raise PackageInspectionError(signature.explanation)
     return signature, final_fingerprint
 
 
