@@ -43,7 +43,7 @@ def _markup_safe(value: str) -> str:
 class RpmDropWindow(Adw.ApplicationWindow):
     """Main window for selecting and inspecting local RPM packages."""
 
-    def __init__(self, **kwargs):
+    def __init__(self, install_mode: bool = False, **kwargs):
         super().__init__(**kwargs)
         self.set_title("RpmDrop")
         self.set_default_size(680, 600)
@@ -419,6 +419,7 @@ class RpmDropWindow(Adw.ApplicationWindow):
         error: str | None,
     ) -> bool:
         if error is not None:
+            self._install_without_review = False
             self._clear_details()
             self.heading.set_text("Could not inspect package")
             self.status.set_text(error)
@@ -475,8 +476,8 @@ class RpmDropWindow(Adw.ApplicationWindow):
             return
         dialog = Adw.AlertDialog.new(
             "Install with RpmDrop?",
-            f"Install { _markup_safe(preview.package_path.name) } and its "
-            f"{len(preview.items) - 1} resolved package change(s)? "
+            f"Install {_markup_safe(preview.package_path.name)} and the "
+            f"{len(preview.items)} package action(s) resolved by DNF5? "
             "No packages will be removed. DNF5 will revalidate the transaction "
             "before requesting authorization.",
         )
@@ -1059,7 +1060,7 @@ class RpmDropApplication(Adw.Application):
 
     def do_activate(self) -> None:
         if self.window is None:
-            self.window = RpmDropWindow(application=self)
+            self.window = RpmDropWindow(application=self, install_mode=self.install_mode)
         self.window.present()
 
     def do_open(self, files: list[Gio.File], _n_files: int, _hint: str) -> None:
