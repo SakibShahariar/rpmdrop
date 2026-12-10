@@ -513,7 +513,8 @@ class QuickInstallWindow(Adw.ApplicationWindow):
                 version = f"{item.version}-{item.release}.{item.architecture}"
                 groups.setdefault(group, []).append(f"{item.name}-{version}")
 
-            details.append(f"Package changes ({len(preview.items)} actions):")
+            change_label = "action" if len(preview.items) == 1 else "actions"
+            details.append(f"Package changes ({len(preview.items)} {change_label}):")
             for group, packages in groups.items():
                 details.append(f"{group} ({len(packages)}):")
                 for package in packages[:5]:
