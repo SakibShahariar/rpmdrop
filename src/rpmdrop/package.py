@@ -55,7 +55,13 @@ _QUERY_FIELDS = (
     "%{NAME}", "%{VERSION}", "%{RELEASE}", "%{ARCH}", "%{SUMMARY}",
     "%{DESCRIPTION}", "%{VENDOR}", "%{PACKAGER}", "%{LICENSE}",
 )
-_QUERY_FORMAT = _SEPARATOR.join(_QUERY_FIELDS)
+_QUERY_FORMAT = (
+    _SEPARATOR.join(_QUERY_FIELDS)
+    + "\x1e"
+    + "[%{REQUIRENAME}\n]"
+    + "\x1e"
+    + "[%{PROVIDENAME}\n]"
+)
 
 
 def _run(command: list[str]) -> subprocess.CompletedProcess[str]:
@@ -89,40 +95,26 @@ def inspect_package(package_path: str | Path) -> PackageInfo:
     # the end prevents metadata from one file version being paired with the
     # fingerprint of a replacement that appeared during inspection.
     initial_fingerprint = file_fingerprint(path)
+    # Query metadata, requirements, and capabilities in one RPM process.
+    # Separate rpm invocations add avoidable startup overhead for each file.
     result = _run([rpm, "-qp", "--queryformat", _QUERY_FORMAT, str(path)])
     if result.returncode != 0:
         raise PackageInspectionError(result.stderr.strip() or "rpm could not read this package.")
-    fields = result.stdout.split(_SEPARATOR)
+    sections = result.stdout.split("\x1e")
+    if len(sections) != 3:
+        raise PackageInspectionError("The RPM returned incomplete package metadata.")
+    fields = sections[0].split(_SEPARATOR)
     if len(fields) != len(_QUERY_FIELDS):
         raise PackageInspectionError("The RPM returned incomplete package metadata.")
 
-    requirements_result = _run([rpm, "-qp", "--requires", str(path)])
+    requirements = tuple(
+        line.strip() for line in sections[1].splitlines() if line.strip()
+    )
+    provides = tuple(
+        line.strip() for line in sections[2].splitlines() if line.strip()
+    )
     requirements_error = None
-    if requirements_result.returncode != 0:
-        requirements = ()
-        requirements_error = (
-            requirements_result.stderr.strip() or "Could not read package requirements."
-        )
-    else:
-        requirements = tuple(
-            line.strip()
-            for line in requirements_result.stdout.splitlines()
-            if line.strip()
-        )
-
-    provides_result = _run([rpm, "-qp", "--provides", str(path)])
     provides_error = None
-    if provides_result.returncode != 0:
-        provides = ()
-        provides_error = (
-            provides_result.stderr.strip() or "Could not read package capabilities."
-        )
-    else:
-        provides = tuple(
-            line.strip()
-            for line in provides_result.stdout.splitlines()
-            if line.strip()
-        )
 
     # Verify the signature before the final fingerprint. Otherwise the file
     # could be replaced after the last hash, causing signature information
