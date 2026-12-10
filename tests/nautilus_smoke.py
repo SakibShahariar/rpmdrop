@@ -105,7 +105,7 @@ def main() -> None:
         page._on_install_clicked()
         if create_app.call_args.args[0] != "rpmdrop-install":
             raise SystemExit("Single-package page Install must use the compact installer.")
-        if app_info.launch.call_args.args[0] != [Gio.File.new_for_path(selected_paths[0])]:
+        if app_info.launch.call_args.args[0][0].get_path() != selected_paths[0]:
             raise SystemExit("The embedded page did not pass its selected RPM to the installer.")
         page.set_files([
             Gio.File.new_for_path(selected_paths[0]),
