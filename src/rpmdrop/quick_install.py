@@ -378,7 +378,7 @@ class QuickInstallApplication(Adw.Application):
             return
 
         notification = Gio.Notification.new(title)
-        notification.set_body(body)
+        notification.set_body(body[:240])
         notification.set_icon(
             Gio.ThemedIcon.new("io.github.sakibshahariar.RpmDrop")
         )
