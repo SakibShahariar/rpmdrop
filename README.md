@@ -7,7 +7,7 @@ RpmDrop is a focused local-package installer for Fedora and other DNF5-based RPM
 ## Current implementation
 
 - Open local RPM files from the application, drag and drop them into the window, or use desktop **Open With**.
-- Optionally install the `rpmdrop-nautilus` subpackage to add **Install with RpmDrop** and **Review with RpmDrop** to GNOME Files. Install launches a dedicated small frontend, not the full application: it performs only the signature and file-identity checks needed for installation, resolves dependencies through DNF5, and asks for one concise confirmation. Transactions with warnings or package removals are handed to the full review application. Review supports one or multiple selected local RPMs. The Files extension never inspects packages, invokes privileged commands, or installs packages itself.
+- Optionally install the `rpmdrop-nautilus` subpackage to add a **RpmDrop** destination inside GNOME Files, plus **Install with RpmDrop** and **Review with RpmDrop** context-menu actions. The embedded per-tab page lists local RPM files in Downloads, watches for changes, accepts drag-and-drop, and can open the existing installer or review application. Install launches a dedicated small frontend, not the full application: it performs only the signature and file-identity checks needed for installation, resolves dependencies through DNF5, and asks for one concise confirmation. Transactions with warnings or package removals are handed to the full review application. Review supports one or multiple selected local RPMs. The Files extension never inspects packages, invokes privileged commands, or installs packages itself.
 - Inspect package metadata, including version, architecture, vendor, packager, license, summary, and description.
 - Review the package's declared RPM requirements and provided capabilities, separately from DNF5's resolved transaction.
 - See distinct trusted, unsigned, unknown-key, digest-failure, signature-failure, and unavailable verification states with explanations.
@@ -36,7 +36,7 @@ Fedora 44 and Fedora 45 are the supported and CI-tested targets. Other distribut
 
 ## Development
 
-The application requires Python 3, GTK 4, libadwaita, PyGObject, the RPM command-line tools, `dnf5daemon-server`, the system Python D-Bus bindings (`python3-dbus` on Fedora), and optionally `nautilus-python` for the Files context-menu extension.
+The application requires Python 3, GTK 4, libadwaita, PyGObject, the RPM command-line tools, `dnf5daemon-server`, the system Python D-Bus bindings (`python3-dbus` on Fedora), and optionally `nautilus-python` for the embedded Files view and context-menu extension.
 
 Run the full application from a checkout with:
 
