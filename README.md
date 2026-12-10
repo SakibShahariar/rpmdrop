@@ -20,7 +20,7 @@ RpmDrop is a focused local-package installer for Fedora and other DNF5-based RPM
 
 When the compact installer finishes while its window is in the background, it sends a GNOME desktop notification; when the window is active, the in-app result is used without a duplicate notification. The Files context menu intentionally uses Nautilus' supported text menu items only: Nautilus Python removed the formerly documented menu icon property, and the current extension API does not expose a supported custom progress surface.
 
-The compact Files installer does not build the package-details UI or query RPM's descriptive metadata and dependency lists. It checks the selected file's signature and SHA-256 identity, then lets DNF5 resolve the actual transaction. It offers the compact confirmation only for warning-free transactions that do not remove packages. Unsigned and unknown-key packages require a separate warning acknowledgement; failed, unavailable, or indeterminate verification is blocked. Before installation, DNF5 re-resolves the goal and refuses to proceed if package actions, metadata, or warnings changed. DNF5 handles Polkit authorization. Cancellation is available during package downloads; DNF5 does not permit cancellation once the RPM transaction has begun. Recent operation history is stored in `~/.local/share/rpmdrop/history.sqlite3`, limited to the latest 100 operations, and protected with user-only file and directory permissions. It can be cleared from the History window.
+The compact Files installer does not build the package-details UI or query RPM's descriptive metadata and dependency lists. It checks the selected file's signature and SHA-256 identity, then lets DNF5 resolve the actual transaction. Normal compact installation asks for one concise confirmation on safe transactions. The **Quick Install** action skips that confirmation only when the package signature is trusted and the transaction is warning-free with no removals. Unsigned and unknown-key packages still require a separate warning acknowledgement; failed, unavailable, or indeterminate verification is blocked. Before installation, DNF5 re-resolves the goal and refuses to proceed if package actions, metadata, or warnings changed. DNF5 handles Polkit authorization. Cancellation is available during package downloads; DNF5 does not permit cancellation once the RPM transaction has begun. Recent operation history is stored in `~/.local/share/rpmdrop/history.sqlite3`, limited to the latest 100 operations, and protected with user-only file and directory permissions. It can be cleared from the History window.
 
 ## Initial scope
 
@@ -48,6 +48,9 @@ Run the compact Files installer directly with:
 
 ```sh
 rpmdrop-install /path/to/package.rpm
+
+# Skip the normal confirmation for trusted, warning-free transactions
+rpmdrop-install --yes /path/to/package.rpm
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development expectations, [docs/architecture.md](docs/architecture.md) for the security model, [docs/fedora-validation.md](docs/fedora-validation.md) for live-system validation, and [packaging/rpmdrop.spec](packaging/rpmdrop.spec) for Fedora RPM packaging. Fedora 44 and Fedora 45 CI jobs build the RPM from a tarball archived from the checked-out source; the `Source0` tag tarball in the packaging spec is what downstream Fedora builds fetch.
