@@ -1,9 +1,9 @@
 """Nautilus context-menu integration for RpmDrop.
 
-Both Files actions open the unprivileged application. The streamlined action
-skips the detailed transaction screen only for warning-free transactions
-without removals; verification, confirmation, authorization, and revalidation
-remain in the main application.
+The Install action starts a small one-shot installer rather than the full
+package-details application. Review continues to open the full application.
+The extension only passes local file handles; all verification and DNF5 work
+runs unprivileged in the dedicated installer process.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from gi.repository import Gio, GObject, Nautilus
 
 
 class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
-    """Open selected local RPM files in RpmDrop for review and installation."""
+    """Expose focused install and full-review actions for local RPM files."""
 
     def get_file_items(self, files):
         rpm_files = [
@@ -34,10 +34,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             install_item = Nautilus.MenuItem(
                 name="RpmDrop::install",
                 label="Install with RpmDrop",
-                tip=(
-                    "Resolve dependencies and install with a concise confirmation; "
-                    "transactions that remove packages require full review"
-                ),
+                tip="Install this RPM through a compact confirmation flow",
             )
             install_item.connect("activate", self._on_install_activate, rpm_files)
             items.append(install_item)
@@ -45,7 +42,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         review_item = Nautilus.MenuItem(
             name="RpmDrop::review",
             label="Review with RpmDrop",
-            tip="Inspect RPM packages and review the complete DNF5 transaction",
+            tip="Inspect RPM details and review the complete DNF5 transaction",
         )
         review_item.connect("activate", self._on_activate, rpm_files)
         items.append(review_item)
@@ -53,9 +50,9 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _on_install_activate(_menu_item, rpm_files):
-        """Request the app's guarded fast-install workflow for one local RPM."""
+        """Launch the dedicated one-shot installer for one selected RPM."""
         app_info = Gio.AppInfo.create_from_commandline(
-            "rpmdrop --install",
+            "rpmdrop-install",
             "RpmDrop Install",
             Gio.AppInfoCreateFlags.NONE,
         )
@@ -63,7 +60,7 @@ class RpmDropMenuProvider(GObject.GObject, Nautilus.MenuProvider):
 
     @staticmethod
     def _on_activate(_menu_item, rpm_files):
-        """Open local files in the full review workflow."""
+        """Open selected local RPM files in the full review application."""
         app_info = Gio.AppInfo.create_from_commandline(
             "rpmdrop",
             "RpmDrop",
