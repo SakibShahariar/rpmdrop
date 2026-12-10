@@ -65,16 +65,12 @@ def main() -> None:
 
     menu_items = provider.get_file_items(selected)
     labels = [item.get_property("label") for item in menu_items]
-    if labels != ["Review with RpmDrop"]:
+    if labels != ["Install with RpmDrop"]:
         raise SystemExit(f"Multi-selection menu items are incorrect: {labels}")
 
     single_selection = provider.get_file_items([selected[0]])
     single_labels = [item.get_property("label") for item in single_selection]
-    if single_labels != [
-        "Quick Install",
-        "Install with RpmDrop",
-        "Review with RpmDrop",
-    ]:
+    if single_labels != ["Quick Install", "Install with RpmDrop"]:
         raise SystemExit(f"Single-selection menu items are incorrect: {single_labels}")
 
     if provider.get_file_items([selected[2], selected[3], selected[4]]):
@@ -84,9 +80,8 @@ def main() -> None:
     launch = MagicMock()
     with patch.object(extension_main.RpmDropExtension, "_launch", launch):
         provider._on_quick_install(single_selection[0], [Gio.File.new_for_path(selected_paths[0])])
-        provider._on_review(single_selection[2], [Gio.File.new_for_path(selected_paths[0])])
     commands = [call.args[0] for call in launch.call_args_list]
-    if commands != ["rpmdrop-install --yes", "rpmdrop"]:
+    if commands != ["rpmdrop-install --yes"]:
         raise SystemExit(f"Unexpected Nautilus launch commands: {commands}")
 
     page_type = importlib.import_module("rpmdrop_nautilus.view").RpmDropPage
