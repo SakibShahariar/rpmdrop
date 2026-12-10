@@ -31,45 +31,11 @@ from rpmdrop.dnf5 import (
     resolve_local_rpm,
 )
 from rpmdrop.history import HistoryStore
-from rpmdrop.package import (
-    BLOCKED_SIGNATURE_STATUSES,
-    PackageInspectionError,
-    SignatureInfo,
-    file_fingerprint,
-    inspect_signature,
+from rpmdrop.install_flow import (
+    inspect_install_identity,
+    transaction_is_safe_for_compact_install,
 )
-
-
-_REMOVAL_ACTIONS = {"remove", "erase", "obsolete", "obsoleted", "replaced"}
-
-
-def _inspect_identity(path: Path) -> tuple[SignatureInfo, str]:
-    """Perform only the checks needed for installation; skip display metadata."""
-    path = path.expanduser().resolve()
-    if path.suffix.lower() != ".rpm" or not path.is_file():
-        raise PackageInspectionError("Choose an existing local .rpm file.")
-    initial_fingerprint = file_fingerprint(path)
-    signature = inspect_signature(path)
-    final_fingerprint = file_fingerprint(path)
-    if initial_fingerprint != final_fingerprint:
-        raise PackageInspectionError(
-            "The RPM file changed while it was being verified. Try again."
-        )
-    if signature.status in BLOCKED_SIGNATURE_STATUSES:
-        raise PackageInspectionError(signature.explanation)
-    return signature, final_fingerprint
-
-
-def _transaction_is_safe(preview: TransactionPreview) -> bool:
-    """Allow the compact path only for a complete, warning-free, non-erasing goal."""
-    return (
-        bool(preview.items)
-        and not preview.warnings
-        and all(item.action.lower() not in _REMOVAL_ACTIONS for item in preview.items)
-        and preview.signature is not None
-        and preview.signature.status not in BLOCKED_SIGNATURE_STATUSES
-    )
-
+from rpmdrop.history import HistoryStore
 
 class QuickInstallWindow(Adw.ApplicationWindow):
     """Small progress surface for the one-shot Nautilus installation flow."""
@@ -135,7 +101,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         preview: TransactionPreview | None = None
         error: str | None = None
         try:
-            signature, fingerprint = _inspect_identity(path)
+            signature, fingerprint = inspect_install_identity(path)
             preview = resolve_local_rpm(
                 path,
                 expected_signature=signature,
@@ -159,7 +125,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         if preview is None:
             self._show_result("Could not prepare installation", "DNF5 returned no transaction.", True)
             return GLib.SOURCE_REMOVE
-        if not _transaction_is_safe(preview):
+        if not transaction_is_safe_for_compact_install(preview):
             self._handoff_to_review(preview)
             return GLib.SOURCE_REMOVE
 
