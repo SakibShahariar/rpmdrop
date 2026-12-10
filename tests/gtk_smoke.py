@@ -78,6 +78,22 @@ def main() -> None:
     assert not hasattr(quick_window, "details")
     assert not hasattr(quick_window, "history_button")
     assert not hasattr(quick_window, "preview_button")
+    with (
+        patch.object(quick_application, "get_active_window", return_value=None),
+        patch.object(quick_application, "send_notification") as send_notification,
+    ):
+        quick_application.notify_if_background("Installed", "Package installed.")
+        send_notification.assert_called_once()
+        notification = send_notification.call_args.args[1]
+        assert notification.get_title() == "Installed"
+        assert notification.get_body() == "Package installed."
+    with (
+        patch.object(quick_application, "get_active_window", return_value=quick_window),
+        patch.object(quick_window, "is_active", return_value=True),
+        patch.object(quick_application, "send_notification") as send_notification,
+    ):
+        quick_application.notify_if_background("Installed", "Package installed.")
+        send_notification.assert_not_called()
     quick_window.destroy()
     quick_application.quit()
     vendor_rows = [row for row in window._rows if row.get_title() == "Vendor"]
