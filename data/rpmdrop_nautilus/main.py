@@ -140,10 +140,15 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         return GLib.SOURCE_REMOVE
 
     def _on_slot_attached(self, window, slot):
-        schedule_slot_init(
-            slot,
-            lambda current_slot: self._inject_slot(window, current_slot),
-        )
+        window_ref = weakref.ref(window)
+
+        def inject(current_slot):
+            current_window = window_ref()
+            if current_window is None:
+                return GLib.SOURCE_REMOVE
+            return self._inject_slot(current_window, current_slot)
+
+        schedule_slot_init(slot, inject)
 
     def _inject_slot(self, window, slot):
         if getattr(slot, "_rpmdrop_state", None) is not None:
