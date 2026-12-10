@@ -218,16 +218,13 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         if state is None:
             return GLib.SOURCE_REMOVE
         parameter = GLib.Variant("s", self._rpmdrop_uri)
-        try:
-            if slot.activate_action("slot.open-location", parameter):
-                return GLib.SOURCE_REMOVE
-        except (AttributeError, TypeError, GLib.Error):
-            pass
-        try:
-            if window.activate_action("win.open-location", parameter):
-                return GLib.SOURCE_REMOVE
-        except (AttributeError, TypeError, GLib.Error):
-            pass
+        for action in ("slot.open-location", "win.open-location"):
+            for target in (slot, window):
+                try:
+                    if target.activate_action(action, parameter):
+                        return GLib.SOURCE_REMOVE
+                except (AttributeError, TypeError, GLib.Error):
+                    continue
         # Older or distro-patched Nautilus builds may expose neither action.
         # Keep the view usable without changing the real folder location.
         _LOG.warning("Nautilus open-location action unavailable; showing RpmDrop in place")
@@ -301,7 +298,7 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         state["showing"] = True
         if current is not page:
             stack.set_visible_child(page)
-        page.refresh()
+        page.activate()
 
     @staticmethod
     def _hide_state(state):
