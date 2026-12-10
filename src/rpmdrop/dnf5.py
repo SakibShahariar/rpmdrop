@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -116,12 +117,6 @@ def resolve_local_rpm(
     path = Path(package_path).expanduser().resolve()
     if path.suffix.lower() != ".rpm" or not path.is_file():
         raise TransactionResolutionError("Choose an existing local .rpm file.")
-    if expected_signature is not None or expected_fingerprint:
-        try:
-            verify_package_identity(path, expected_signature, expected_fingerprint)
-        except (PackageInspectionError, OSError) as error:
-            raise TransactionResolutionError(str(error)) from error
-
     dbus = _dbus_module()
     bus_name = "org.rpm.dnf.v0"
     object_path = "/" + bus_name.replace(".", "/")
@@ -132,9 +127,28 @@ def resolve_local_rpm(
             bus.get_object(bus_name, object_path),
             dbus_interface=f"{bus_name}.SessionManager",
         )
-        session_path = session_manager.open_session(
-            dbus.Dictionary({}, signature="sv")
-        )
+        # Repository initialization can be the slowest part of opening a
+        # DNF5 session. Hashing the selected RPM at the same time hides that
+        # disk I/O behind session startup without weakening the identity check.
+        if expected_signature is not None or expected_fingerprint:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                identity_check = executor.submit(
+                    verify_package_identity,
+                    path,
+                    expected_signature,
+                    expected_fingerprint,
+                )
+                session_path = session_manager.open_session(
+                    dbus.Dictionary({}, signature="sv")
+                )
+                try:
+                    identity_check.result()
+                except (PackageInspectionError, OSError) as error:
+                    raise TransactionResolutionError(str(error)) from error
+        else:
+            session_path = session_manager.open_session(
+                dbus.Dictionary({}, signature="sv")
+            )
         session_object = bus.get_object(bus_name, session_path)
         rpm = dbus.Interface(
             session_object,
