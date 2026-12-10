@@ -157,6 +157,7 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         state = {
             "stack": stack,
             "page": page,
+            "slot_ref": weakref.ref(slot),
             "previous_child": previous_child,
             "showing": False,
             "location_uri": self._slot_location_uri(slot),
@@ -189,15 +190,31 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         if window is None:
             return
         slot = self._active_slot(window)
-        state = getattr(slot, "_rpmdrop_state", None) if slot is not None else None
-        if state is None:
-            _LOG.warning("RpmDrop page is not ready in the active tab yet")
+        if slot is None:
+            _LOG.warning("No active Nautilus tab is available for RpmDrop")
             return
+        if getattr(slot, "_rpmdrop_state", None) is None:
+            schedule_slot_init(
+                slot,
+                lambda current_slot, window_ref=window_ref: self._open_rpmdrop_slot(
+                    window_ref, current_slot
+                ),
+            )
+            return
+        self._open_rpmdrop_slot(window_ref, slot)
+
+    def _open_rpmdrop_slot(self, window_ref, slot):
+        window = window_ref()
+        if window is None:
+            return GLib.SOURCE_REMOVE
+        state = getattr(slot, "_rpmdrop_state", None)
+        if state is None:
+            return GLib.SOURCE_REMOVE
         parameter = GLib.Variant("s", self._rpmdrop_uri)
         for action in ("slot.open-location", "win.open-location"):
             try:
                 if slot.activate_action(action, parameter):
-                    return
+                    return GLib.SOURCE_REMOVE
             except (AttributeError, TypeError, GLib.Error):
                 continue
         # Older or distro-patched Nautilus builds may expose neither action.
@@ -205,6 +222,7 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         _LOG.warning("Nautilus open-location action unavailable; showing RpmDrop in place")
         self._show_page(state)
         self._sync_sidebar_selection(window)
+        return GLib.SOURCE_REMOVE
 
     @staticmethod
     def _active_slot(window):
@@ -232,17 +250,35 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
     def _on_slot_visible_child_changed(self, stack, _pspec, state):
         if state["reasserting"] or stack.get_visible_child() is state["page"]:
             return
-        if state["location_uri"] == self._rpmdrop_uri:
-            state["reasserting"] = True
-            try:
-                stack.set_visible_child(state["page"])
-                state["showing"] = True
-            finally:
-                state["reasserting"] = False
+        if state["showing"] and state["location_uri"] == self._rpmdrop_uri:
+            # Defer reassertion until Nautilus has had a chance to publish the
+            # matching location notification for an in-flight folder change.
+            GLib.idle_add(self._reassert_page_if_current, state, priority=GLib.PRIORITY_LOW)
             return
         if state["showing"]:
             state["showing"] = False
             self._sync_sidebar_for_slot_widget(state)
+
+    def _reassert_page_if_current(self, state):
+        slot = state["slot_ref"]()
+        if (
+            slot is None
+            or not state["showing"]
+            or self._slot_location_uri(slot) != self._rpmdrop_uri
+        ):
+            return GLib.SOURCE_REMOVE
+        stack = state["stack"]
+        page = state["page"]
+        current = stack.get_visible_child()
+        if current is not page:
+            if current is not None:
+                state["previous_child"] = current
+            state["reasserting"] = True
+            try:
+                stack.set_visible_child(page)
+            finally:
+                state["reasserting"] = False
+        return GLib.SOURCE_REMOVE
 
     @staticmethod
     def _show_page(state):
