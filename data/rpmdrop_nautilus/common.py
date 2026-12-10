@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import weakref
 
 import gi
 
@@ -46,10 +47,14 @@ def watch_slots(window: Gtk.Window, callback) -> bool:
         if slot is not None:
             callback(window, slot)
 
-    tab_view.connect(
-        "page-attached",
-        lambda _view, page, _position: callback(window, page.get_child()),
-    )
+    window_ref = weakref.ref(window)
+
+    def on_page_attached(_view, page, _position):
+        current_window = window_ref()
+        if current_window is not None:
+            callback(current_window, page.get_child())
+
+    tab_view.connect("page-attached", on_page_attached)
     return True
 
 
