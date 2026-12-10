@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=RpmDrop Installer
+Comment=Install local RPM packages
+Exec=rpmdrop-install
+Icon=io.github.sakibshahariar.RpmDrop
+Terminal=false
+Type=Application
+Categories=System;
+NoDisplay=true
+StartupNotify=false
