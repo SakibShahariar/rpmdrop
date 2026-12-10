@@ -14,8 +14,9 @@ files in GNOME Files:
   tab. The page exists only after the user chooses this action and shows only the
   selected RPM; it does not browse Downloads or remain in the sidebar.
 
-The embedded page offers a clear handoff to the full review application and a
-Back to Files action. It accepts multiple selected RPMs. Navigating to another folder restores Nautilus' normal
+The embedded page offers an Install action and a Back to Files action. A single
+RPM is handed to the normal compact installer; multiple RPMs are handed to the
+full review application. The page accepts multiple selected RPMs. Navigating to another folder restores Nautilus' normal
 view.
 
 ## Architecture
