@@ -137,11 +137,13 @@ class RpmDropPage(Gtk.Box):
             )
             self._watching_downloads_parent = False
         except GLib.Error:
-            # If Downloads is absent, watch the home directory so its creation
-            # is noticed without keeping a polling timer alive.
+            # If Downloads is absent or temporarily unavailable, watch its
+            # actual parent (which may be outside HOME) for recreation.
+            parent = self._downloads.get_parent()
+            if parent is None:
+                parent = Gio.File.new_for_path(GLib.get_home_dir())
             try:
-                home = Gio.File.new_for_path(GLib.get_home_dir())
-                self._monitor = home.monitor_directory(Gio.FileMonitorFlags.NONE, None)
+                self._monitor = parent.monitor_directory(Gio.FileMonitorFlags.NONE, None)
                 self._watching_downloads_parent = True
             except GLib.Error:
                 self._monitor = None
