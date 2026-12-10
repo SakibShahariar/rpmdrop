@@ -30,9 +30,9 @@ from rpmdrop.dnf5 import (
     execute_transaction,
     install_result_presentation,
     resolve_local_rpm,
+    transaction_is_safe_for_compact_install,
 )
 from rpmdrop.history import HistoryStore
-from rpmdrop.install_flow import transaction_is_safe_for_compact_install
 from rpmdrop.package import PackageInspectionError
 
 
