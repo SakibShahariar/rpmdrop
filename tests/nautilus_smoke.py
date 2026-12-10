@@ -66,8 +66,7 @@ def main() -> None:
         FakeFileInfo("/tmp/not-a-package.txt"),
     ]
 
-    # One or many selected RPMs use the same reviewed workflow. There is no
-    # second fast path that installs directly from the file-manager process.
+    # A single RPM exposes both paths; multi-selection remains review-only.
     menu_items = provider.get_file_items(selected)
     labels = [item.get_property("label") for item in menu_items]
     if labels != ["Review with RpmDrop"]:
@@ -75,7 +74,7 @@ def main() -> None:
 
     single_selection = provider.get_file_items([selected[0]])
     single_labels = [item.get_property("label") for item in single_selection]
-    if single_labels != ["Review with RpmDrop"]:
+    if single_labels != ["Install with RpmDrop", "Review with RpmDrop"]:
         raise SystemExit(f"Single-selection menu items are incorrect: {single_labels}")
 
     if provider.get_file_items([selected[2], selected[3], selected[4]]):
@@ -91,17 +90,21 @@ def main() -> None:
     original_gio = module.Gio
     module.Gio = fake_gio
     try:
-        locations = [Gio.File.new_for_path(path) for path in selected_paths]
-        module.RpmDropMenuProvider._on_activate(menu_items[0], locations)
+        locations = [Gio.File.new_for_path(path) for path in selected_paths[:1]]
+        module.RpmDropMenuProvider._on_install_activate(single_selection[0], locations)
+        module.RpmDropMenuProvider._on_activate(single_selection[1], locations)
     finally:
         module.Gio = original_gio
 
-    fake_gio.AppInfo.create_from_commandline.assert_called_once_with(
-        "rpmdrop",
-        "RpmDrop",
-        Gio.AppInfoCreateFlags.NONE,
-    )
-    app_info.launch.assert_called_once_with(locations, None)
+    calls = fake_gio.AppInfo.create_from_commandline.call_args_list
+    if [call.args[0] for call in calls] != ["rpmdrop --install", "rpmdrop"]:
+        raise SystemExit(f"Unexpected RpmDrop launch commands: {calls}")
+    if app_info.launch.call_count != 2:
+        raise SystemExit("Both Nautilus actions must launch RpmDrop.")
+    for call in app_info.launch.call_args_list:
+        if call.args != (locations, None):
+            raise SystemExit(f"Unexpected launch arguments: {call.args}")
+
 
 
 if __name__ == "__main__":
