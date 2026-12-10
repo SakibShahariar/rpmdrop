@@ -14,7 +14,7 @@ actions remain unchanged. They are not the new feature.
 - A **RpmDrop** destination appears in the Files sidebar.
 - Selecting it shows an embedded RpmDrop landing page in the current tab.
 - The page lists local RPM files from the user's Downloads folder and supports
-  refresh, opening RPMs, and drag-and-drop.
+  refresh, file selection, file chooser, and drag-and-drop.
 - Selecting **Review** opens the existing full RpmDrop review workflow.
 - Selecting **Install** launches the existing compact installer. That installer
   retains its signature checks, DNF5 resolution/revalidation, explicit consent,
@@ -62,6 +62,9 @@ wrapper and can remove its injected row.
 
 Therefore sidebar integration must:
 - detect an existing RpmDrop row and avoid duplicate insertion;
+- support either extension load order: if RpmDrop wraps the native sidebar first,
+  observe the scrolled-window child and rehome only its own row if My Computer
+  replaces that wrapper later;
 - detect My Computer's separate sidebar list when present and add RpmDrop to the
   existing extension-owned section when that can be done safely;
 - otherwise insert one RpmDrop-owned section without reparenting a widget that is
@@ -79,8 +82,8 @@ This coexistence requirement is a release blocker, not a best-effort detail.
 - Coalesce bursts of file changes with a short GLib idle/debounce.
 - Handle missing/unreadable Downloads directories, deleted files, symlinks,
   non-local files, and duplicate basenames.
-- Cancel/disconnect monitors and signals when the Nautilus window or tab is
-  destroyed.
+- Cancel directory monitors and pending refresh/enumeration work when a tab is
+  finalized; release window-owned sidebar observers when the window is destroyed.
 - Never run blocking RPM or DNF5 operations in Nautilus' GTK main loop.
 
 ### 5. Installation safety boundary
@@ -113,18 +116,20 @@ stable public extension API.
 
 ## Implementation sequence
 
-1. **Compatibility foundation:** thin extension coordinator, per-window lifecycle,
-   per-tab stack discovery, sidebar coexistence detection, and diagnostics.
-2. **Embedded landing page:** Downloads RPM listing, refresh, file chooser, and
-   drag-and-drop. No package work in Nautilus.
-3. **Safe action handoff:** Review and Install launch the existing executables
-   with local Gio.File arguments.
-4. **Lifecycle hardening:** tab/window teardown, directory monitor cleanup,
-   navigation races, repeated injection, and extension reload behavior.
+1. **Compatibility foundation:** implemented thin extension coordinator, per-window
+   lifecycle, per-tab stack discovery, sidebar coexistence detection, and diagnostics.
+2. **Embedded landing page:** implemented Downloads RPM listing, asynchronous
+   enumeration, refresh monitoring, file chooser, and drag-and-drop. No package
+   work runs in Nautilus.
+3. **Safe action handoff:** implemented Review and Install launch through the
+   existing executables with local Gio.File arguments.
+4. **Lifecycle hardening:** initial tab-finalization cleanup, directory-monitor
+   cancellation, navigation-race guards, and duplicate-injection protection are
+   implemented; further runtime validation is still required.
 5. **Validation:** automated GTK/extension smoke tests plus manual Fedora 45 /
-   GNOME Files 51 tests with My Computer enabled. Test ordinary navigation,
-   multiple tabs/windows, empty Downloads, unreadable Downloads, rapid file
-   changes, and drag/drop.
+   GNOME Files 51 tests with My Computer enabled remain required. Test ordinary
+   navigation, multiple tabs/windows, empty and missing Downloads, unreadable
+   Downloads, rapid file changes, drag/drop, and both extension load orders.
 
 ## Explicit non-goals for the first embedded-view milestone
 
