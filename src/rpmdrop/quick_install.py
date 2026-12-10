@@ -114,7 +114,9 @@ class QuickInstallWindow(Adw.ApplicationWindow):
     ) -> bool:
         if error:
             _category, title, summary = classify_transaction_error(error)
-            self._show_result(title, f"{summary}\n\n{error}", True)
+            message = f"{summary}\n\n{error}"
+            self._show_result(title, message, True)
+            self.get_application().notify_if_background(title, summary, error=True)
             return GLib.SOURCE_REMOVE
         if preview is None:
             self._show_result("Could not prepare installation", "DNF5 returned no transaction.", True)
@@ -311,6 +313,11 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         self.progress.set_visible(False)
         self.cancel_button.set_visible(False)
         self._show_result(title, message, is_error)
+        self.get_application().notify_if_background(
+            title,
+            message,
+            error=is_error,
+        )
         return GLib.SOURCE_REMOVE
 
     def _show_result(self, title: str, message: str, is_error: bool) -> None:
@@ -357,6 +364,30 @@ class QuickInstallApplication(Adw.Application):
         if self.window is None:
             self.window = QuickInstallWindow(self)
         self.window.present()
+
+    def notify_if_background(
+        self,
+        title: str,
+        body: str,
+        *,
+        error: bool = False,
+    ) -> None:
+        """Notify through GNOME Shell only when the result window is not active."""
+        window = self.get_active_window()
+        if window is not None and window.is_active():
+            return
+
+        notification = Gio.Notification.new(title)
+        notification.set_body(body)
+        notification.set_icon(
+            Gio.ThemedIcon.new("io.github.sakibshahariar.RpmDrop")
+        )
+        notification.set_priority(
+            Gio.NotificationPriority.HIGH
+            if error
+            else Gio.NotificationPriority.NORMAL
+        )
+        self.send_notification("installation-result", notification)
 
 
 def main() -> int:
