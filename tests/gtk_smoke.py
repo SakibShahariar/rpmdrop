@@ -15,6 +15,7 @@ from rpmdrop.application import RpmDropApplication, RpmDropWindow, _markup_safe
 from rpmdrop.application import main as application_main
 from rpmdrop.dnf5 import TransactionItem, TransactionPreview
 from rpmdrop.package import PackageInfo, SignatureInfo
+from rpmdrop.quick_install import QuickInstallApplication, QuickInstallWindow
 
 
 def pump_until(predicate, timeout: float = 5.0) -> bool:
@@ -70,6 +71,15 @@ def main() -> None:
     install_application = RpmDropApplication(install_mode=True)
     assert install_application.get_application_id().endswith(".Install")
     assert RpmDropApplication().get_application_id() == "io.github.sakibshahariar.RpmDrop"
+    quick_application = QuickInstallApplication()
+    quick_application.register(None)
+    quick_window = QuickInstallWindow(quick_application)
+    assert quick_window.get_title() == "Install with RpmDrop"
+    assert not hasattr(quick_window, "details")
+    assert not hasattr(quick_window, "history_button")
+    assert not hasattr(quick_window, "preview_button")
+    quick_window.destroy()
+    quick_application.quit()
     vendor_rows = [row for row in window._rows if row.get_title() == "Vendor"]
     assert vendor_rows and "&lt;" in vendor_rows[0].get_subtitle()
     print("gtk-smoke: package details constructed", flush=True)
