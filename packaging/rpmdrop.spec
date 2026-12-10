@@ -30,15 +30,16 @@ local RPM packages and previewing DNF5 dependency transactions before
 installation. GNOME Files also has a dedicated compact installation frontend.
 
 %package nautilus
-Summary:        Optional GNOME Files context-menu actions for RpmDrop
+Summary:        Embedded RpmDrop view and context actions for GNOME Files
 Requires:       %{name} = %{version}-%{release}
 Requires:       nautilus-python
 
 %description nautilus
-Adds optional "Install with RpmDrop" and "Review with RpmDrop" context-menu
-actions to GNOME Files. Install launches the dedicated lightweight installer;
-Review launches the full application. Both remain unprivileged and use DNF5
-for authorization, transaction revalidation, and package installation.
+Adds a RpmDrop destination inside GNOME Files, with an embedded per-tab view
+of local RPM files in Downloads, refresh monitoring, drag-and-drop, and the
+existing Install with RpmDrop and Review with RpmDrop context-menu actions.
+The embedded view only hands local file handles to the existing unprivileged
+frontends; DNF5 and Polkit remain outside the Nautilus process.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -54,6 +55,9 @@ for authorization, transaction revalidation, and package installation.
 %pyproject_save_files rpmdrop
 install -Dpm0644 data/nautilus-rpmdrop.py \
     %{buildroot}%{_datadir}/nautilus-python/extensions/nautilus-rpmdrop.py
+install -d %{buildroot}%{_datadir}/nautilus-python/extensions/rpmdrop_nautilus
+install -pm0644 data/rpmdrop_nautilus/*.py \
+    %{buildroot}%{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.sakibshahariar.RpmDrop.desktop
@@ -78,10 +82,16 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 
 %files nautilus
 %{_datadir}/nautilus-python/extensions/nautilus-rpmdrop.py
+%dir %{_datadir}/nautilus-python/extensions/rpmdrop_nautilus
+%{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/__init__.py
+%{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/common.py
+%{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/main.py
+%{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/sidebar.py
+%{_datadir}/nautilus-python/extensions/rpmdrop_nautilus/view.py
 
 %changelog
 * Thu Dec 10 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
-- Add a dedicated compact GNOME Files installation frontend.
+- Add the embedded GNOME Files view, sidebar destination, and compact installer frontend.
 - Send GNOME notifications when background installations finish.
 - Keep the full RpmDrop application for explicit package and transaction review.
 - Use RPM signature and file-identity checks with DNF5 revalidation.
