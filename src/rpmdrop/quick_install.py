@@ -35,7 +35,7 @@ from rpmdrop.install_flow import (
     inspect_install_identity,
     transaction_is_safe_for_compact_install,
 )
-from rpmdrop.history import HistoryStore
+from rpmdrop.package import PackageInspectionError
 
 class QuickInstallWindow(Adw.ApplicationWindow):
     """Small progress surface for the one-shot Nautilus installation flow."""
