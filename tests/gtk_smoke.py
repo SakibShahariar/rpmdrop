@@ -93,34 +93,7 @@ def main() -> None:
     ):
         quick_application.notify_if_background("Installed", "Package installed.")
         send_notification.assert_not_called()
-    review_preview = replace(
-        safe_preview,
-        warnings=("Repository metadata needs attention",),
-    )
-    with (
-        patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline") as create_app,
-        patch("rpmdrop.quick_install.threading.Thread") as thread,
-    ):
-        quick_window._show_review_required(review_preview)
-        review_dialog = quick_window.dialog
-        assert isinstance(review_dialog, Adw.AlertDialog)
-        assert review_dialog.get_root() is quick_window
-        assert review_dialog.get_response_label("review") == "Review transaction"
-        assert "Repository metadata needs attention" in review_dialog.get_extra_child().get_text()
-        create_app.assert_not_called()
-        quick_window._on_review_response(review_dialog, "cancel", review_preview)
-        create_app.assert_not_called()
-        thread.assert_called_once()
-    quick_window = QuickInstallWindow(quick_application)
-    with (
-        patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline", return_value=MagicMock()) as create_app,
-        patch("rpmdrop.quick_install.threading.Thread"),
-    ):
-        quick_window._on_review_response(None, "review", review_preview)
-        create_app.assert_called_once()
-        create_app.return_value.launch.assert_called_once()
-    quick_window.destroy()
-    quick_application.quit()
+
     vendor_rows = [row for row in window._rows if row.get_title() == "Vendor"]
     assert vendor_rows and "&lt;" in vendor_rows[0].get_subtitle()
     print("gtk-smoke: package details constructed", flush=True)
@@ -200,6 +173,34 @@ def main() -> None:
     assert not RpmDropWindow._quick_install_is_safe(
         replace(safe_preview, signature=SignatureInfo("signature-failed", "Failed", "Bad signature.", ""))
     )
+
+    review_preview = replace(
+        safe_preview,
+        warnings=("Repository metadata needs attention",),
+    )
+    with (
+        patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline") as create_app,
+        patch("rpmdrop.quick_install.threading.Thread") as thread,
+    ):
+        quick_window._show_review_required(review_preview)
+        review_dialog = quick_window.dialog
+        assert isinstance(review_dialog, Adw.AlertDialog)
+        assert review_dialog.get_root() is quick_window
+        assert review_dialog.get_response_label("review") == "Review transaction"
+        assert "Repository metadata needs attention" in review_dialog.get_extra_child().get_text()
+        create_app.assert_not_called()
+        quick_window._on_review_response(review_dialog, "cancel", review_preview)
+        create_app.assert_not_called()
+        thread.assert_called_once()
+    quick_window = QuickInstallWindow(quick_application)
+    with (
+        patch("rpmdrop.quick_install.Gio.AppInfo.create_from_commandline", return_value=MagicMock()) as create_app,
+        patch("rpmdrop.quick_install.threading.Thread"),
+    ):
+        quick_window._on_review_response(None, "review", review_preview)
+        create_app.assert_called_once()
+        create_app.return_value.launch.assert_called_once()
+    quick_window.destroy()
 
     window.present()
     assert window.get_content().get_last_child().get_vexpand()
