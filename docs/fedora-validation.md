@@ -42,6 +42,8 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 - [ ] Confirm an unsigned or unknown-key RPM requires explicit acknowledgement.
 - [ ] Confirm digest/signature failures and unavailable/indeterminate verification block installation.
 - [ ] Observe download and RPM transaction progress.
+- [ ] Complete an installation while another window is active; verify GNOME Shell shows a RpmDrop completion notification, and verify no duplicate notification appears while the installer window is active.
+- [ ] Confirm the installer notification uses the RpmDrop application identity and icon.
 - [ ] Cancel during package downloads and verify the cancellation result is reported.
 - [ ] Verify the UI explains that cancellation is unavailable after the RPM transaction begins.
 - [ ] Verify success and failure dialogs reflect the DNF5 daemon result.
