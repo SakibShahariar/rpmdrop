@@ -211,12 +211,16 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         if state is None:
             return GLib.SOURCE_REMOVE
         parameter = GLib.Variant("s", self._rpmdrop_uri)
-        for action in ("slot.open-location", "win.open-location"):
-            try:
-                if slot.activate_action(action, parameter):
-                    return GLib.SOURCE_REMOVE
-            except (AttributeError, TypeError, GLib.Error):
-                continue
+        try:
+            if slot.activate_action("slot.open-location", parameter):
+                return GLib.SOURCE_REMOVE
+        except (AttributeError, TypeError, GLib.Error):
+            pass
+        try:
+            if window.activate_action("win.open-location", parameter):
+                return GLib.SOURCE_REMOVE
+        except (AttributeError, TypeError, GLib.Error):
+            pass
         # Older or distro-patched Nautilus builds may expose neither action.
         # Keep the view usable without changing the real folder location.
         _LOG.warning("Nautilus open-location action unavailable; showing RpmDrop in place")
@@ -346,7 +350,21 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
                     break
 
     def _on_window_destroyed(self, window):
-        self._windows.pop(window, None)
+        state = self._windows.pop(window, None)
+        sidebar = state.get("sidebar") if state else None
+        handlers = sidebar.get("monitor_handler") if sidebar else None
+        if handlers:
+            children, model_handler, property_handler = handlers
+            try:
+                children.disconnect(model_handler)
+            except (TypeError, RuntimeError):
+                pass
+            scrolled = sidebar.get("scrolled")
+            if scrolled is not None:
+                try:
+                    scrolled.disconnect(property_handler)
+                except (TypeError, RuntimeError):
+                    pass
 
     def get_background_items(self, *_args):
         return []
