@@ -143,12 +143,17 @@ jobs:
           test -f /usr/share/icons/hicolor/scalable/apps/io.github.sakibshahariar.RpmDrop.svg
           test -f /usr/share/icons/hicolor/symbolic/apps/io.github.sakibshahariar.RpmDrop-symbolic.svg
           test -f /usr/share/nautilus-python/extensions/nautilus-rpmdrop.py
+          for module in __init__.py common.py main.py sidebar.py view.py; do
+            test -f "/usr/share/nautilus-python/extensions/rpmdrop_nautilus/$module"
+          done
           python3 tests/nautilus_smoke.py
 
           # The context-menu integration can be removed independently.
           dnf remove -y rpmdrop-nautilus
           rpm -q rpmdrop
           test ! -e /usr/share/nautilus-python/extensions/nautilus-rpmdrop.py
+          test ! -e /usr/share/nautilus-python/extensions/rpmdrop_nautilus
+          test ! -e /usr/share/nautilus-python/extensions/rpmdrop_nautilus
           dnf install -y "$nautilus_rpm"
           test -f /usr/share/nautilus-python/extensions/nautilus-rpmdrop.py
 
