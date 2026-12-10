@@ -1,4 +1,5 @@
 name: Fedora RPM build
+# Validate the optional Nautilus package and its on-demand embedded install page.
 
 on:
   push:
