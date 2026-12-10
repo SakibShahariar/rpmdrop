@@ -46,21 +46,13 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
             quick.connect("activate", self._on_quick_install, rpm_files)
             items.append(quick)
 
-            install = Nautilus.MenuItem(
-                name="RpmDrop::install",
-                label="Install with RpmDrop",
-                tip="Open the RpmDrop installation page inside Files",
-            )
-            install.connect("activate", self._on_install, rpm_files)
-            items.append(install)
-
-        review = Nautilus.MenuItem(
-            name="RpmDrop::review",
-            label="Review with RpmDrop",
-            tip="Open the full package and transaction review",
+        install = Nautilus.MenuItem(
+            name="RpmDrop::install",
+            label="Install with RpmDrop",
+            tip="Open the RpmDrop installation page inside Files",
         )
-        review.connect("activate", self._on_review, rpm_files)
-        items.append(review)
+        install.connect("activate", self._on_install, rpm_files)
+        items.append(install)
         return items
 
     @staticmethod
@@ -87,13 +79,6 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
             self._launch("rpmdrop", files)
             return
         self._show_page(window, slot, files)
-
-    @staticmethod
-    def _on_review(_item, files):
-        try:
-            RpmDropExtension._launch("rpmdrop", files)
-        except GLib.Error:
-            _LOG.exception("Could not start RpmDrop review")
 
     def _late_init(self):
         app = Gtk.Application.get_default()
