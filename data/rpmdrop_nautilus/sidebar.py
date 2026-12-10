@@ -8,7 +8,7 @@ import gi
 
 gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Adw, Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
 from .common import all_widgets
 
@@ -58,7 +58,7 @@ def _make_row(on_activate):
     label.add_css_class("sidebar-label")
     label.set_xalign(0)
     label.set_hexpand(True)
-    label.set_ellipsize(3)
+    label.set_ellipsize(Pango.EllipsizeMode.END)
     box.append(label)
     row.set_child(box)
 
