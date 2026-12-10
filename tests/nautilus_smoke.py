@@ -11,7 +11,8 @@ from unittest.mock import MagicMock, patch
 import gi
 
 gi.require_version("Nautilus", "4.1")
-from gi.repository import Gio
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gio, Gtk
 
 
 class FakeFileInfo:
@@ -55,8 +56,12 @@ def main() -> None:
     provider = module.RpmDropMenuProvider()
     if not hasattr(module.RpmDropMenuProvider, "_on_activate"):
         raise SystemExit("The existing Review callback compatibility alias is missing.")
-    if not hasattr(importlib.import_module("rpmdrop_nautilus.view"), "RpmDropPage"):
-        raise SystemExit("The embedded Nautilus page could not be imported.")
+    page_type = importlib.import_module("rpmdrop_nautilus.view").RpmDropPage
+    Gtk.init()
+    page = page_type(None)
+    if page.get_first_child() is None:
+        raise SystemExit("The embedded Nautilus page has no content.")
+    page.close()
     selected_paths = [
         "/tmp/first package.rpm",
         "/tmp/বাংলা-package.RPM",
