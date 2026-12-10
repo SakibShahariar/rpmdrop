@@ -11,7 +11,7 @@ import gi
 gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 gi.require_version("Nautilus", "4.1")
-from gi.repository import Adw, Gio, GLib, GObject, Gtk, Nautilus
+from gi.repository import Gio, GLib, GObject, Gtk, Nautilus
 
 from .common import all_widgets, find_slot_stack, find_tab_view, schedule_slot_init, watch_slots
 from .sidebar import attach_sidebar
