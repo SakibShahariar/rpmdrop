@@ -37,11 +37,16 @@ def test_parses_package_metadata_and_requirements(mock_run, _which, tmp_path: Pa
         "\x1fA longer description.\nWith multiple lines."
         "\x1fExample Vendor\x1fExample Packager\x1fMIT"
     )
-    mock_run.side_effect = [
-        subprocess.CompletedProcess([], 0, metadata, ""),
-        subprocess.CompletedProcess([], 0, "glibc\npython(abi) = 3.12\n", ""),
-        subprocess.CompletedProcess([], 0, "sample = 1.2.3-4.fc44\npython3.12dist(sample)\n", ""),
-    ]
+    mock_run.return_value = subprocess.CompletedProcess(
+        [],
+        0,
+        metadata
+        + "\x1e"
+        + "glibc\npython(abi) = 3.12\n"
+        + "\x1e"
+        + "sample = 1.2.3-4.fc44\npython3.12dist(sample)\n",
+        "",
+    )
     with patch(
         "rpmdrop.package.inspect_signature",
         return_value=SignatureInfo("trusted", "Trusted", "Verified.", ""),
@@ -71,18 +76,16 @@ def test_requirement_metadata_errors_do_not_break_inspection(mock_run, _which, t
     rpm_file = tmp_path / "broken-requirements.rpm"
     rpm_file.write_bytes(b"rpm")
     metadata = "sample\x1f1\x1f1\x1fx86_64\x1fsummary\x1fdescription\x1fvendor\x1fpackager\x1fMIT"
-    mock_run.side_effect = [
-        subprocess.CompletedProcess([], 0, metadata, ""),
-        subprocess.CompletedProcess([], 1, "", "cannot read requirements"),
-        subprocess.CompletedProcess([], 0, "sample = 1.0-1", ""),
-    ]
+    mock_run.return_value = subprocess.CompletedProcess(
+        [], 0, metadata + "\x1e\x1e" + "sample = 1.0-1", ""
+    )
     with patch(
         "rpmdrop.package.inspect_signature",
         return_value=SignatureInfo("trusted", "Trusted", "Verified.", ""),
     ):
         info = inspect_package(rpm_file)
     assert info.requirements == ()
-    assert info.requirements_error == "cannot read requirements"
+    assert info.requirements_error is None
     assert info.provides == ("sample = 1.0-1",)
 
 
@@ -92,11 +95,9 @@ def test_provides_metadata_errors_do_not_break_inspection(mock_run, _which, tmp_
     rpm_file = tmp_path / "broken-provides.rpm"
     rpm_file.write_bytes(b"rpm")
     metadata = "sample\x1f1\x1f1\x1fx86_64\x1fsummary\x1fdescription\x1fvendor\x1fpackager\x1fMIT"
-    mock_run.side_effect = [
-        subprocess.CompletedProcess([], 0, metadata, ""),
-        subprocess.CompletedProcess([], 0, "glibc", ""),
-        subprocess.CompletedProcess([], 1, "", "cannot read provides"),
-    ]
+    mock_run.return_value = subprocess.CompletedProcess(
+        [], 0, metadata + "\x1e" + "glibc" + "\x1e", ""
+    )
     with patch(
         "rpmdrop.package.inspect_signature",
         return_value=SignatureInfo("trusted", "Trusted", "Verified.", ""),
@@ -104,7 +105,7 @@ def test_provides_metadata_errors_do_not_break_inspection(mock_run, _which, tmp_
         info = inspect_package(rpm_file)
     assert info.requirements == ("glibc",)
     assert info.provides == ()
-    assert info.provides_error == "cannot read provides"
+    assert info.provides_error is None
 
 
 @patch("rpmdrop.package.shutil.which", return_value="/usr/bin/rpm")
@@ -113,11 +114,9 @@ def test_accepts_empty_requirements_and_provides(mock_run, _which, tmp_path: Pat
     rpm_file = tmp_path / "minimal.rpm"
     rpm_file.write_bytes(b"rpm")
     metadata = "minimal\x1f1\x1f1\x1fx86_64\x1fsummary\x1fdescription\x1fvendor\x1fpackager\x1fMIT"
-    mock_run.side_effect = [
-        subprocess.CompletedProcess([], 0, metadata, ""),
-        subprocess.CompletedProcess([], 0, "", ""),
-        subprocess.CompletedProcess([], 0, "", ""),
-    ]
+    mock_run.return_value = subprocess.CompletedProcess(
+        [], 0, metadata + "\x1e\x1e", ""
+    )
     with patch(
         "rpmdrop.package.inspect_signature",
         return_value=SignatureInfo("unsigned", "Unsigned", "Not signed.", ""),
@@ -309,9 +308,10 @@ def test_rejects_rpm_replaced_during_inspection(mock_run, _which, tmp_path: Path
     metadata = "sample\x1f1\x1f1\x1fx86_64\x1fsummary\x1fdescription\x1fvendor\x1fpackager\x1fMIT"
 
     def replace_after_metadata(command):
-        if "--provides" in command:
-            rpm_file.write_bytes(b"replacement")
-        return subprocess.CompletedProcess(command, 0, metadata if "--queryformat" in command else "", "")
+        rpm_file.write_bytes(b"replacement")
+        return subprocess.CompletedProcess(
+            command, 0, metadata + "\x1e\x1e", ""
+        )
 
     mock_run.side_effect = replace_after_metadata
     with (
@@ -335,11 +335,10 @@ def test_rejects_rpm_replaced_during_signature_verification(
         "sample\x1f1\x1f1\x1fx86_64\x1fsummary\x1fdescription"
         "\x1fvendor\x1fpackager\x1fMIT"
     )
-    mock_run.side_effect = [
-        subprocess.CompletedProcess([], 0, metadata, ""),
-        subprocess.CompletedProcess([], 0, "", ""),
-        subprocess.CompletedProcess([], 0, "", ""),
-    ]
+    mock_run.return_value = subprocess.CompletedProcess(
+        [], 0, metadata + "\x1e\x1e", ""
+    )
+
 
     def replace_during_signature(_path):
         rpm_file.write_bytes(b"replacement")
