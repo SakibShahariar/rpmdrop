@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from rpmdrop.dnf5 import TransactionItem, TransactionPreview
 from rpmdrop.package import PackageInspectionError, SignatureInfo
-from rpmdrop.quick_install import _inspect_identity, _transaction_is_safe
+from rpmdrop.install_flow import inspect_install_identity, transaction_is_safe_for_compact_install
 
 
 def _preview(signature=None, action="Install", warnings=()):
@@ -35,7 +35,7 @@ def _preview(signature=None, action="Install", warnings=()):
 
 def test_compact_path_accepts_only_warning_free_non_erasing_transactions():
     preview = _preview()
-    assert _transaction_is_safe(preview)
+    assert transaction_is_safe_for_compact_install(preview)
     assert not _transaction_is_safe(replace(preview, warnings=("Repository warning",)))
     assert not _transaction_is_safe(replace(preview, action="Remove"))
     assert not _transaction_is_safe(
@@ -56,10 +56,10 @@ def test_identity_inspection_skips_descriptive_rpm_metadata(tmp_path):
     rpm.write_bytes(b"sample rpm")
     signature = SignatureInfo("trusted", "Trusted", "Verified.", "")
     with (
-        patch("rpmdrop.quick_install.file_fingerprint", side_effect=["same", "same"]),
-        patch("rpmdrop.quick_install.inspect_signature", return_value=signature) as inspect,
+        patch("rpmdrop.install_flow.file_fingerprint", side_effect=["same", "same"]),
+        patch("rpmdrop.install_flow.inspect_signature", return_value=signature) as inspect,
     ):
-        actual_signature, fingerprint = _inspect_identity(rpm)
+        actual_signature, fingerprint = inspect_install_identity(rpm)
     assert actual_signature == signature
     assert fingerprint == "same"
     inspect.assert_called_once_with(rpm.resolve())
