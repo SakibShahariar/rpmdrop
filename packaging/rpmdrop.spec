@@ -35,10 +35,11 @@ Requires:       %{name} = %{version}-%{release}
 Requires:       nautilus-python
 
 %description nautilus
-Adds an optional "Review with RpmDrop" context-menu action to GNOME Files.
-The action opens selected local RPM files in the unprivileged RpmDrop
-application, where package verification, DNF5 transaction preview, explicit
-confirmation, and installation follow the same reviewed workflow.
+Adds optional "Install with RpmDrop" and "Review with RpmDrop" context-menu
+actions to GNOME Files. Both open selected local RPM files in the unprivileged
+RpmDrop application. The streamlined action skips the detailed transaction
+screen only for warning-free transactions without removals; signature checks,
+explicit confirmation, Polkit authorization, and transaction revalidation remain.
 
 %prep
 %autosetup -n %{name}-%{version}
