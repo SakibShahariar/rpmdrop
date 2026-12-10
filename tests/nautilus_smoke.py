@@ -55,16 +55,13 @@ def main() -> None:
     with patch("builtins.__import__", side_effect=import_without_rpm):
         spec.loader.exec_module(module)
 
-    print("Nautilus smoke: initializing GTK", flush=True)
+    # Nautilus initializes GTK before it instantiates Python extensions.
     Gtk.init()
-    print("Nautilus smoke: GTK initialized", flush=True)
     provider = module.RpmDropMenuProvider()
     if not hasattr(module.RpmDropMenuProvider, "_on_activate"):
         raise SystemExit("The existing Review callback compatibility alias is missing.")
     page_type = importlib.import_module("rpmdrop_nautilus.view").RpmDropPage
-    print("Nautilus smoke: constructing embedded page", flush=True)
     page = page_type(None)
-    print("Nautilus smoke: embedded page constructed", flush=True)
     if page.get_first_child() is None:
         raise SystemExit("The embedded Nautilus page has no content.")
     page.close()
