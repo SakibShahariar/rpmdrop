@@ -153,7 +153,6 @@ jobs:
           rpm -q rpmdrop
           test ! -e /usr/share/nautilus-python/extensions/nautilus-rpmdrop.py
           test ! -e /usr/share/nautilus-python/extensions/rpmdrop_nautilus
-          test ! -e /usr/share/nautilus-python/extensions/rpmdrop_nautilus
           dnf install -y "$nautilus_rpm"
           test -f /usr/share/nautilus-python/extensions/nautilus-rpmdrop.py
           test -f /usr/share/nautilus-python/extensions/rpmdrop_nautilus/main.py
