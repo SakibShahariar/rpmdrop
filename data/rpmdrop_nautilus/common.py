@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import weakref
 
 import gi
 
@@ -32,30 +31,6 @@ def find_tab_view(window: Gtk.Window) -> Adw.TabView | None:
 def find_slot_stack(slot: Gtk.Widget) -> Gtk.Stack | None:
     # NautilusWindowSlot owns the first Gtk.Stack in its descendant tree.
     return next((w for w in all_widgets(slot) if isinstance(w, Gtk.Stack)), None)
-
-
-def watch_slots(window: Gtk.Window, callback) -> bool:
-    """Visit existing slots and subscribe to slots attached in the future."""
-    tab_view = find_tab_view(window)
-    if tab_view is None:
-        _LOG.warning("No Adw.TabView found; per-tab RpmDrop pages were not installed")
-        return False
-
-    for index in range(tab_view.get_n_pages()):
-        page = tab_view.get_nth_page(index)
-        slot = page.get_child() if page is not None else None
-        if slot is not None:
-            callback(window, slot)
-
-    window_ref = weakref.ref(window)
-
-    def on_page_attached(_view, page, _position):
-        current_window = window_ref()
-        if current_window is not None:
-            callback(current_window, page.get_child())
-
-    tab_view.connect("page-attached", on_page_attached)
-    return True
 
 
 def slot_is_settled(slot: Gtk.Widget) -> bool:
