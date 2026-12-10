@@ -7,6 +7,7 @@ import faulthandler
 import importlib
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import gi
@@ -90,24 +91,31 @@ def main() -> None:
     if page.file_list.get_first_child() is None:
         raise SystemExit("The on-demand installation page did not display its selected RPM.")
     app_info = MagicMock()
-    with patch.object(
-        Gio.AppInfo, "create_from_commandline", return_value=app_info
-    ) as create_app:
+    create_app = MagicMock(return_value=app_info)
+    original_gio = page_module_gio = importlib.import_module(
+        "rpmdrop_nautilus.view"
+    ).Gio
+    page_module_gio = SimpleNamespace(
+        AppInfo=SimpleNamespace(create_from_commandline=create_app),
+        AppInfoCreateFlags=Gio.AppInfoCreateFlags,
+        File=Gio.File,
+    )
+    importlib.import_module("rpmdrop_nautilus.view").Gio = page_module_gio
+    try:
         page._on_install_clicked()
-    if create_app.call_args.args[0] != "rpmdrop-install":
-        raise SystemExit("Single-package page Install must use the compact installer.")
-    if app_info.launch.call_args.args[0] != [Gio.File.new_for_path(selected_paths[0])]:
-        raise SystemExit("The embedded page did not pass its selected RPM to the installer.")
-    page.set_files([
-        Gio.File.new_for_path(selected_paths[0]),
-        Gio.File.new_for_path(selected_paths[1]),
-    ])
-    with patch.object(
-        Gio.AppInfo, "create_from_commandline", return_value=app_info
-    ) as create_app:
+        if create_app.call_args.args[0] != "rpmdrop-install":
+            raise SystemExit("Single-package page Install must use the compact installer.")
+        if app_info.launch.call_args.args[0] != [Gio.File.new_for_path(selected_paths[0])]:
+            raise SystemExit("The embedded page did not pass its selected RPM to the installer.")
+        page.set_files([
+            Gio.File.new_for_path(selected_paths[0]),
+            Gio.File.new_for_path(selected_paths[1]),
+        ])
         page._on_install_clicked()
-    if create_app.call_args.args[0] != "rpmdrop":
-        raise SystemExit("Multi-package page Install must use the full review application.")
+        if create_app.call_args.args[0] != "rpmdrop":
+            raise SystemExit("Multi-package page Install must use the full review application.")
+    finally:
+        importlib.import_module("rpmdrop_nautilus.view").Gio = original_gio
     page.close()
 
     if hasattr(module.RpmDropMenuProvider, "_on_activate"):
