@@ -32,7 +32,6 @@ from rpmdrop.dnf5 import (
 )
 from rpmdrop.history import HistoryStore
 from rpmdrop.install_flow import (
-    inspect_install_identity,
     transaction_is_safe_for_compact_install,
 )
 from rpmdrop.package import PackageInspectionError
@@ -101,12 +100,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         preview: TransactionPreview | None = None
         error: str | None = None
         try:
-            signature, fingerprint = inspect_install_identity(path)
-            preview = resolve_local_rpm(
-                path,
-                expected_signature=signature,
-                expected_fingerprint=fingerprint,
-            )
+            preview = resolve_local_rpm(path, capture_identity=True)
         except (PackageInspectionError, TransactionResolutionError, OSError) as caught:
             error = str(caught)
         except Exception as caught:  # noqa: BLE001 - report unexpected backend failures
