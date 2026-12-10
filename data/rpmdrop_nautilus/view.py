@@ -7,15 +7,13 @@ import os
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: I001
 
 
-RPM_ATTRIBUTES = ",".join(
-    (
-        Gio.FILE_ATTRIBUTE_STANDARD_NAME,
-        Gio.FILE_ATTRIBUTE_STANDARD_SIZE,
-        Gio.FILE_ATTRIBUTE_STANDARD_TYPE,
-    )
+RPM_ATTRIBUTES = (
+    f"{Gio.FILE_ATTRIBUTE_STANDARD_NAME},"
+    f"{Gio.FILE_ATTRIBUTE_STANDARD_SIZE},"
+    f"{Gio.FILE_ATTRIBUTE_STANDARD_TYPE}"
 )
 
 
