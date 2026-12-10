@@ -40,6 +40,7 @@ class RpmDropPage(Gtk.Box):
         self._refresh_source = 0
         self._generation = 0
         self._closed = False
+        self._activated = False
         self._files: list[Gio.File] = []
 
         content = Gtk.Box(
@@ -116,7 +117,12 @@ class RpmDropPage(Gtk.Box):
         drop_target.connect("drop", self._on_files_dropped)
         self.add_controller(drop_target)
 
-        self._start_monitor()
+    def activate(self) -> None:
+        if self._closed:
+            return
+        if not self._activated:
+            self._activated = True
+            self._start_monitor()
         self.refresh()
 
     def _start_monitor(self) -> None:
