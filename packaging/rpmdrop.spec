@@ -35,11 +35,12 @@ Requires:       %{name} = %{version}-%{release}
 Requires:       nautilus-python
 
 %description nautilus
-Adds a RpmDrop destination inside GNOME Files, with an embedded per-tab view
-of local RPM files in Downloads, refresh monitoring, drag-and-drop, and the
-existing Install with RpmDrop and Review with RpmDrop context-menu actions.
-The embedded view only hands local file handles to the existing unprivileged
-frontends; DNF5 and Polkit remain outside the Nautilus process.
+Adds Quick Install, Install with RpmDrop, and Review with RpmDrop context-menu
+actions to GNOME Files. Install with RpmDrop opens a small embedded page only
+when requested and shows only the selected RPM. Quick Install skips the normal
+confirmation only for trusted, warning-free transactions without removals.
+Signature warnings and unsafe transactions still require acknowledgement or
+full review. The Nautilus process never performs package operations.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -91,7 +92,7 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 
 %changelog
 * Thu Dec 10 2026 Sakib Shahariar Shimanto <sakibshahariar@users.noreply.github.com> - 0.2.0-1
-- Add the embedded GNOME Files view, sidebar destination, and compact installer frontend.
+- Add an on-demand GNOME Files install page and a confirmation-free trusted-package quick path.
 - Send GNOME notifications when background installations finish.
 - Keep the full RpmDrop application for explicit package and transaction review.
 - Use RPM signature and file-identity checks with DNF5 revalidation.
