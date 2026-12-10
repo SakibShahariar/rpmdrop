@@ -29,14 +29,16 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 - [ ] Open a valid local RPM with **Open RPM**.
 - [ ] Drag a local RPM onto the welcome area.
 - [ ] Open an RPM through GNOME Files **Open With**.
-- [ ] Restart Files after installation (`nautilus -q`), then select one local RPM and choose **Review with RpmDrop**; confirm the application opens with that file.
-- [ ] Select multiple local RPMs and choose **Review with RpmDrop**; confirm RpmDrop queues and inspects them one at a time.
-- [ ] Confirm remote files, directories, and non-RPM files do not expose the context action.
-- [ ] Choose **Install with RpmDrop** for one local RPM; confirm the compact installer opens without launching the full application.
-- [ ] Use a transaction with DNF5 warnings or package removals; confirm the compact installer explains why full review is required and opens RpmDrop only after **Review transaction** is selected.
-- [ ] Cancel the review-required prompt; confirm the full application does not open and no package is installed.
+- [ ] Restart Files after installation (`nautilus -q`), then select one local RPM and choose **Install with RpmDrop**; confirm the embedded page appears in the current tab and shows only the selected RPM.
+- [ ] Choose **Back to Files**; confirm the normal folder view returns.
+- [ ] Choose **Install with RpmDrop** again and press **Install**; confirm the normal compact installer opens and asks for its concise confirmation on a safe transaction.
+- [ ] Select multiple local RPMs and choose **Install with RpmDrop**; confirm the embedded page lists the selected files and its Install action opens the full application.
+- [ ] Choose **Quick Install** for a trusted, warning-free single-RPM transaction; confirm installation begins without the ordinary confirmation dialog. Polkit authorization may still appear.
+- [ ] Choose **Quick Install** for an unsigned or unknown-key package; confirm the signature warning still requires explicit acknowledgement.
+- [ ] Use a transaction with DNF5 warnings or package removals; confirm Quick Install refuses the automatic path and requires full review.
+- [ ] Confirm remote files, directories, and non-RPM files do not expose the context actions.
 - [ ] Confirm the Files action never launches `pkexec dnf` or a root GUI.
-- [ ] Remove `rpmdrop-nautilus` while keeping `rpmdrop` installed; verify the context action disappears. Reinstall it and verify the action returns.
+- [ ] Remove `rpmdrop-nautilus` while keeping `rpmdrop` installed; verify both context actions disappear. Reinstall it and verify they return.
 - [ ] Confirm package metadata, declared requirements, and signature classification are correct.
 - [ ] Resolve a local RPM and verify that the transaction preview includes all dependencies, actions, architectures, versions, and reported sizes.
 - [ ] Close the preview and confirm that no package was installed or removed.
@@ -55,7 +57,7 @@ The daemon may be D-Bus activated on first use, so an empty result before activa
 ## Validation record
 
 - **2026-12-09, Fedora 45 (GNOME desktop):** interactive Polkit authorization was verified through the main RpmDrop preview flow. An RPM signed with a throwaway key absent from the RPM keyring was classified `unknown-key`, accepted through the explicit signature-warning acknowledgement in the preview, and installed through DNF5. The GNOME Shell Polkit password prompt appeared, authentication succeeded, the success dialog was shown, and `rpm -q rpmdrop-polkit-test` confirmed the installation. This exercises `org.rpm.dnf.v0.rpm.execute_transaction` (`auth_admin_keep`), which is the path that requires interactive authorization; trusted packages use `execute_trusted_transaction`, which a system rule may auto-authorize for active users in `wheel`.
-- **2026-12-09, Fedora 45 (GNOME Files):** the former **Install RPM…** direct-install fast path was tested end-to-end. That path has since been intentionally removed because it bypassed the normal transaction preview and file revalidation. The replacement **Review with RpmDrop** action delegates to the main application and must be validated using the checklist above.
+- **2026-12-09, Fedora 45 (GNOME Files):** the earlier direct-install fast path was tested end-to-end and then replaced with the current two-path design. The current **Quick Install** mode retains signature checks, file-identity revalidation, DNF5 resolution, and Polkit; it skips only the ordinary confirmation for trusted, warning-free transactions without removals. The current on-demand embedded page and both menu actions require fresh runtime validation.
 
 To reproduce the unknown-key fixture:
 
@@ -75,20 +77,25 @@ This requires `rpm-sign`; the key must not be imported into the system RPM keyri
 Use a disposable VM for installation tests. Prefer a small, known RPM from a trusted source. Do not test failed-signature or unknown-key behavior with important system packages. The installer must never silently treat a digest-only result as a trusted signature.
 
 
-## GNOME Files embedded view validation
+## GNOME Files on-demand installation validation
 
-The optional `rpmdrop-nautilus` package now adds a RpmDrop sidebar destination and a custom page in each Nautilus tab. The page lists local `.rpm` files from Downloads, supports refresh, file chooser and drag-and-drop, and launches the existing compact installer or full review application. It does not inspect packages or perform DNF5 work in Nautilus.
+The optional `rpmdrop-nautilus` package adds two context actions. **Quick Install**
+is a direct fast path for one trusted RPM; **Install with RpmDrop** opens a page
+inside the current Nautilus tab only after the user selects it. The embedded
+page shows the selected RPMs and hands one file to the normal compact installer
+or multiple files to the full review application. There is no permanent sidebar
+entry, Downloads browser, or drag-and-drop workspace.
 
 Manual validation on Fedora 45 / GNOME Files 51 is still required:
 
-- [ ] Install both `rpmdrop-nautilus` and My Computer, then restart Files.
-- [ ] Verify the RpmDrop row appears alongside My Computer without replacing or reordering native places.
-- [ ] Test both extension load orders (RpmDrop first and My Computer first).
-- [ ] Open RpmDrop from the sidebar; verify the path bar shows RpmDrop and the page lists Downloads RPMs.
-- [ ] Navigate to a normal folder, then use Back/Forward to return to RpmDrop.
-- [ ] Open two tabs; verify each tab retains independent view state and the sidebar selection follows the active tab.
-- [ ] Add, rename, and remove RPM files in Downloads; verify the list refreshes without manual intervention.
-- [ ] Test an absent, empty, and unreadable Downloads directory.
-- [ ] Test file chooser, single-file Install, multi-file Review, and drag-and-drop of local RPMs.
-- [ ] Close tabs/windows while refresh is pending; verify no warnings, stale callbacks, or Nautilus crashes.
-- [ ] Verify context-menu Install and Review remain unchanged.
+- [ ] Install `rpmdrop-nautilus` and restart Files.
+- [ ] Select one RPM and choose **Install with RpmDrop**; verify the page appears only after selection.
+- [ ] Verify the page shows the selected RPM and the **Install** button opens the normal compact installer.
+- [ ] Verify **Back to Files** restores the native view.
+- [ ] Select multiple RPMs and verify the page lists all selected files; **Install** should open the full application.
+- [ ] Choose **Quick Install** for a trusted, warning-free transaction; verify it begins without the ordinary confirmation.
+- [ ] Verify Polkit authorization still works and signature warnings are never silently accepted.
+- [ ] Navigate to another folder while the page is open; verify Nautilus' native view returns.
+- [ ] Open multiple tabs and verify each tab's page state is independent.
+- [ ] Close tabs/windows while the embedded page is visible; verify no warnings, stale callbacks, or Nautilus crashes.
+- [ ] Verify that no permanent RpmDrop sidebar entry or Downloads page appears.
