@@ -166,18 +166,23 @@ class RpmDropExtension(GObject.GObject, Nautilus.MenuProvider):
         }
         stack.add_named(page, "rpmdrop-page")
         slot._rpmdrop_state = state
-        slot.connect("notify::location", self._on_slot_location_changed, state)
-        stack.connect("notify::visible-child", self._on_slot_visible_child_changed, state)
-        page_ref = weakref.ref(page)
-        slot.weak_ref(lambda *_args: self._close_page(page_ref))
+        state["slot_handler"] = slot.connect(
+            "notify::location", self._on_slot_location_changed, state
+        )
+        state["stack_handler"] = stack.connect(
+            "notify::visible-child", self._on_slot_visible_child_changed, state
+        )
+        slot.weak_ref(lambda *_args: self._on_slot_finalized(state))
         _LOG.debug("Installed embedded page in Nautilus tab")
         return GLib.SOURCE_REMOVE
 
     @staticmethod
-    def _close_page(page_ref):
-        page = page_ref()
-        if page is not None:
-            page.close()
+    def _on_slot_finalized(state):
+        try:
+            state["stack"].disconnect(state["stack_handler"])
+        except (KeyError, TypeError, RuntimeError):
+            pass
+        state["page"].close()
 
     @staticmethod
     def _slot_location_uri(slot):
