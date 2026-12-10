@@ -12,7 +12,4 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # that would remain after the optional package is removed.
 sys.dont_write_bytecode = True
 
-from rpmdrop_nautilus.main import RpmDropExtension
-
-# Preserve the public provider name used by existing installations and tests.
-RpmDropMenuProvider = RpmDropExtension
+from rpmdrop_nautilus.main import RpmDropExtension as RpmDropMenuProvider
