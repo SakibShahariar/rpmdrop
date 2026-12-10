@@ -104,6 +104,18 @@ def _goal_for_session(dbus: Any, session_path: str) -> tuple[Any, Any]:
     return bus, goal
 
 
+def _inspect_package_identity(path: Path) -> tuple[SignatureInfo, str]:
+    """Capture a consistent signature and fingerprint for a local RPM."""
+    initial_fingerprint = file_fingerprint(path)
+    signature = inspect_signature(path)
+    final_fingerprint = file_fingerprint(path)
+    if initial_fingerprint != final_fingerprint:
+        raise PackageInspectionError(
+            "The RPM file changed while it was being verified. Try again."
+        )
+    return signature, final_fingerprint
+
+
 def resolve_local_rpm(
     package_path: str | Path,
     *,
