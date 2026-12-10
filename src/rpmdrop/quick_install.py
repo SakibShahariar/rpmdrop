@@ -424,8 +424,11 @@ class QuickInstallWindow(Adw.ApplicationWindow):
 class QuickInstallApplication(Adw.Application):
     def __init__(self, *, skip_confirmation: bool = False):
         self.skip_confirmation = skip_confirmation
+        application_id = "io.github.sakibshahariar.RpmDrop.Install"
+        if skip_confirmation:
+            application_id += ".Quick"
         super().__init__(
-            application_id="io.github.sakibshahariar.RpmDrop.Install",
+            application_id=application_id,
             flags=Gio.ApplicationFlags.HANDLES_OPEN,
         )
         self.window: QuickInstallWindow | None = None
