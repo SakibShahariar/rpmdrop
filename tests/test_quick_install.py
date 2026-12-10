@@ -3,8 +3,11 @@
 from dataclasses import replace
 from pathlib import Path
 
-from rpmdrop.dnf5 import TransactionItem, TransactionPreview
-from rpmdrop.install_flow import transaction_is_safe_for_compact_install
+from rpmdrop.dnf5 import (
+    TransactionItem,
+    TransactionPreview,
+    transaction_is_safe_for_compact_install,
+)
 from rpmdrop.package import SignatureInfo
 
 
