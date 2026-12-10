@@ -92,15 +92,14 @@ def main() -> None:
         raise SystemExit("The on-demand installation page did not display its selected RPM.")
     app_info = MagicMock()
     create_app = MagicMock(return_value=app_info)
-    original_gio = page_module_gio = importlib.import_module(
-        "rpmdrop_nautilus.view"
-    ).Gio
+    view_module = importlib.import_module("rpmdrop_nautilus.view")
+    original_gio = view_module.Gio
     page_module_gio = SimpleNamespace(
         AppInfo=SimpleNamespace(create_from_commandline=create_app),
         AppInfoCreateFlags=Gio.AppInfoCreateFlags,
         File=Gio.File,
     )
-    importlib.import_module("rpmdrop_nautilus.view").Gio = page_module_gio
+    view_module.Gio = page_module_gio
     try:
         page._on_install_clicked()
         if create_app.call_args.args[0] != "rpmdrop-install":
@@ -115,7 +114,7 @@ def main() -> None:
         if create_app.call_args.args[0] != "rpmdrop":
             raise SystemExit("Multi-package page Install must use the full review application.")
     finally:
-        importlib.import_module("rpmdrop_nautilus.view").Gio = original_gio
+        view_module.Gio = original_gio
     page.close()
 
     if hasattr(module.RpmDropMenuProvider, "_on_activate"):
