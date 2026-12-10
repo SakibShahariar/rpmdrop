@@ -42,6 +42,7 @@ class RpmDropPage(Gtk.Box):
         self._closed = False
         self._activated = False
         self._files: list[Gio.File] = []
+        self._row_files: dict[Gtk.ListBoxRow, Gio.File] = {}
 
         content = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
@@ -259,7 +260,7 @@ class RpmDropPage(Gtk.Box):
             file = self._downloads.get_child(info.get_name())
             self._files.append(file)
             row = Gtk.ListBoxRow()
-            row._rpmdrop_file = file
+            self._row_files[row] = file
             row_box = Gtk.Box(
                 orientation=Gtk.Orientation.HORIZONTAL,
                 spacing=12,
@@ -300,12 +301,13 @@ class RpmDropPage(Gtk.Box):
             self.listbox.remove(child)
             child = next_child
         self._files = []
+        self._row_files.clear()
 
     def _selected_files(self) -> list[Gio.File]:
         return [
-            row._rpmdrop_file
+            self._row_files[row]
             for row in self.listbox.get_selected_rows()
-            if getattr(row, "_rpmdrop_file", None) is not None
+            if row in self._row_files
         ]
 
     def _on_selection_changed(self, *_args) -> None:
