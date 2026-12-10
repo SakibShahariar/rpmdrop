@@ -1,5 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
+import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -560,6 +561,33 @@ def test_missing_dbus_module_is_an_execution_error_everywhere(tmp_path: Path):
             cancel_transaction(preview)
         with pytest.raises(TransactionExecutionError, match="missing"):
             close_session(preview)
+
+
+def test_resolves_identity_check_concurrently_with_session_startup(tmp_path: Path):
+    rpm_file = tmp_path / "example.rpm"
+    rpm_file.write_bytes(b"rpm")
+    fake = FakeDBus(items=[("package", "Install", "User", {}, make_package())])
+    verification_started = threading.Event()
+    allow_verification_to_finish = threading.Event()
+
+    def verify_identity(*_args):
+        verification_started.set()
+        assert allow_verification_to_finish.wait(timeout=2)
+
+    def open_session(*_args):
+        assert verification_started.wait(timeout=2)
+        allow_verification_to_finish.set()
+        return "/session/1"
+
+    fake.session_manager.open_session.side_effect = open_session
+    with (
+        patch("rpmdrop.dnf5._dbus_module", return_value=fake),
+        patch("rpmdrop.dnf5.verify_package_identity", side_effect=verify_identity),
+    ):
+        preview = resolve_local_rpm(rpm_file, expected_fingerprint="abcdef")
+
+    assert preview.session_path == "/session/1"
+    fake.goal.resolve.assert_called_once()
 
 
 def test_resolve_aborts_when_file_identity_changed(tmp_path: Path):
