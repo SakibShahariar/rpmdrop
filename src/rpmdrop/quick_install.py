@@ -242,7 +242,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         finally:
             try:
                 close_session(preview)
-            except TransactionExecutionError:  # noqa: S110 - session cleanup is best effort
+            except TransactionExecutionError:
                 pass
         GLib.idle_add(self._installation_finished, error)
 
