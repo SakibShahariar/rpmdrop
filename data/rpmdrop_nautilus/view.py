@@ -314,10 +314,10 @@ class RpmDropPage(Gtk.Box):
         self._launch(command, files)
 
     def _launch(self, command: str, files: list[Gio.File]) -> None:
-        app_info = Gio.AppInfo.create_from_commandline(
-            command, "RpmDrop", Gio.AppInfoCreateFlags.NONE
-        )
         try:
+            app_info = Gio.AppInfo.create_from_commandline(
+                command, "RpmDrop", Gio.AppInfoCreateFlags.NONE
+            )
             app_info.launch(files, None)
         except GLib.Error:
             self.empty_label.set_text("RpmDrop could not be started. Check that it is installed.")
