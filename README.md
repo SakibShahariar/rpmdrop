@@ -18,6 +18,8 @@ RpmDrop is a focused local-package installer for Fedora and other DNF5-based RPM
 - Keep GTK responsive while package inspection and dependency resolution run in the background.
 - Queue multiple files opened together in the full review application.
 
+When the compact installer finishes while its window is in the background, it sends a GNOME desktop notification; when the window is active, the in-app result is used without a duplicate notification. The Files context menu intentionally uses Nautilus' supported text menu items only: Nautilus Python removed the formerly documented menu icon property, and the current extension API does not expose a supported custom progress surface.
+
 The compact Files installer does not build the package-details UI or query RPM's descriptive metadata and dependency lists. It checks the selected file's signature and SHA-256 identity, then lets DNF5 resolve the actual transaction. It offers the compact confirmation only for warning-free transactions that do not remove packages. Unsigned and unknown-key packages require a separate warning acknowledgement; failed, unavailable, or indeterminate verification is blocked. Before installation, DNF5 re-resolves the goal and refuses to proceed if package actions, metadata, or warnings changed. DNF5 handles Polkit authorization. Cancellation is available during package downloads; DNF5 does not permit cancellation once the RPM transaction has begun. Recent operation history is stored in `~/.local/share/rpmdrop/history.sqlite3`, limited to the latest 100 operations, and protected with user-only file and directory permissions. It can be cleared from the History window.
 
 ## Initial scope
