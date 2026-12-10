@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import weakref
 
 import gi
 
@@ -29,7 +30,7 @@ class RpmDropPage(Gtk.Box):
 
     def __init__(self, parent_window: Gtk.Window | None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        self._parent_window = parent_window
+        self._parent_window_ref = weakref.ref(parent_window) if parent_window is not None else lambda: None
         self._downloads = downloads_file()
         self._enumerator = None
         self._cancellable: Gio.Cancellable | None = None
@@ -340,7 +341,7 @@ class RpmDropPage(Gtk.Box):
     def _on_choose_clicked(self, *_args) -> None:
         dialog = Gtk.FileChooserNative.new(
             "Choose RPM packages",
-            self._parent_window,
+            self._parent_window_ref(),
             Gtk.FileChooserAction.OPEN,
             "Open",
             "Cancel",
