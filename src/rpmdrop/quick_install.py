@@ -44,7 +44,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         self.set_title(
             "Quick Install" if application.skip_confirmation else "Install with RpmDrop"
         )
-        self.set_default_size(380, 132)
+        self.set_default_size(440, 220)
         self.set_resizable(False)
         self.set_deletable(False)
 
@@ -55,42 +55,105 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         self.history = HistoryStore()
         self.dialog: Adw.AlertDialog | None = None
 
-        box = Gtk.Box(
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        header.set_show_title(True)
+        toolbar.add_top_bar(header)
+        self.set_content(toolbar)
+
+        content = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
-            spacing=10,
-            margin_top=20,
+            spacing=18,
+            margin_top=22,
             margin_bottom=20,
-            margin_start=22,
-            margin_end=22,
+            margin_start=24,
+            margin_end=24,
         )
-        self.set_content(box)
+        toolbar.set_content(content)
+
+        summary = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=16,
+            valign=Gtk.Align.CENTER,
+        )
+        content.append(summary)
+        self.package_icon = Gtk.Image.new_from_icon_name("package-x-generic-symbolic")
+        self.package_icon.set_pixel_size(44)
+        self.package_icon.add_css_class("dim-label")
+        summary.append(self.package_icon)
+
+        text_column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        text_column.set_hexpand(True)
+        summary.append(text_column)
         self.heading = Gtk.Label(label="Preparing installation…")
-        self.heading.add_css_class("title-3")
+        self.heading.add_css_class("title-2")
         self.heading.set_xalign(0)
         self.heading.set_wrap(True)
-        box.append(self.heading)
+        text_column.append(self.heading)
         self.status = Gtk.Label(label="Verifying the selected RPM")
         self.status.add_css_class("dim-label")
         self.status.set_xalign(0)
         self.status.set_wrap(True)
-        box.append(self.status)
+        self.status.set_max_width_chars(48)
+        text_column.append(self.status)
+
+        self.activity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.activity.add_css_class("card")
+        self.activity.set_margin_top(2)
+        content.append(self.activity)
+        activity_row = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=12,
+            margin_top=14,
+            margin_bottom=14,
+            margin_start=16,
+            margin_end=16,
+        )
+        self.activity.append(activity_row)
         self.spinner = Adw.Spinner()
-        self.spinner.set_halign(Gtk.Align.START)
-        box.append(self.spinner)
+        self.spinner.set_size_request(24, 24)
+        activity_row.append(self.spinner)
+        self.activity_hint = Gtk.Label(label="Checking package and dependencies")
+        self.activity_hint.set_xalign(0)
+        self.activity_hint.set_hexpand(True)
+        self.activity_hint.set_wrap(True)
+        activity_row.append(self.activity_hint)
+
         self.progress = Gtk.ProgressBar()
         self.progress.set_show_text(True)
+        self.progress.set_margin_start(16)
+        self.progress.set_margin_end(16)
+        self.progress.set_margin_bottom(14)
         self.progress.set_visible(False)
-        box.append(self.progress)
-        self.cancel_button = Gtk.Button(label="Cancel installation")
-        self.cancel_button.set_halign(Gtk.Align.END)
+        self.activity.append(self.progress)
+
+        actions = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=8,
+            halign=Gtk.Align.END,
+        )
+        content.append(actions)
+        self.cancel_button = Gtk.Button(label="Cancel")
+        self.cancel_button.add_css_class("destructive-action")
         self.cancel_button.set_visible(False)
         self.cancel_button.connect("clicked", self._on_cancel_clicked)
-        box.append(self.cancel_button)
+        actions.append(self.cancel_button)
+        self.close_button = Gtk.Button(label="Close")
+        self.close_button.set_visible(False)
+        self.close_button.connect("clicked", lambda _button: self.close())
+        actions.append(self.close_button)
 
     def start(self, path: str) -> None:
         rpm_path = Path(path).expanduser()
         self.heading.set_text(rpm_path.name)
-        self.status.set_text("Verifying package and resolving dependencies…")
+        self.package_icon.set_from_icon_name("package-x-generic-symbolic")
+        self.status.set_text("Verifying package and resolving dependencies")
+        self.activity_hint.set_text("Checking package signature and DNF5 dependencies")
+        self.spinner.set_visible(True)
+        self.progress.set_visible(False)
+        self.cancel_button.set_visible(False)
+        self.close_button.set_visible(False)
+        self.activity.set_visible(True)
         self.present()
         threading.Thread(
             target=self._prepare_in_background,
@@ -302,11 +365,15 @@ class QuickInstallWindow(Adw.ApplicationWindow):
     def _start_installation(self, preview: TransactionPreview) -> None:
         self.installing = True
         self.transaction_state = {}
-        self.heading.set_text("Installing package…")
-        self.status.set_text("Requesting authorization from DNF5")
+        self.heading.set_text("Installing package")
+        self.status.set_text("DNF5 is preparing the transaction")
+        self.activity_hint.set_text("Requesting authorization and downloading packages")
         self.spinner.set_visible(True)
         self.progress.set_visible(True)
+        self.progress.set_fraction(0)
+        self.progress.set_text("")
         self.cancel_button.set_visible(True)
+        self.close_button.set_visible(False)
         threading.Thread(
             target=self._install_in_background,
             args=(preview,),
@@ -336,6 +403,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
 
     def _update_progress(self, message: str, fraction: float | None = None) -> bool:
         self.status.set_text(message)
+        self.activity_hint.set_text("Installation is in progress")
         if fraction is not None:
             self.progress.set_fraction(fraction)
             self.progress.set_text(f"{fraction:.0%}")
@@ -407,20 +475,29 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _show_result(self, title: str, message: str, is_error: bool) -> None:
-        self.set_default_size(440, 240)
+        self.set_default_size(440, 280)
         self.set_resizable(True)
         self.spinner.set_visible(False)
+        self.package_icon.set_from_icon_name(
+            "dialog-error-symbolic" if is_error else "emblem-ok-symbolic"
+        )
+        self.package_icon.remove_css_class("dim-label")
         self.heading.set_text(title)
         self.status.set_text(message)
         self.status.remove_css_class("dim-label")
+        self.status.remove_css_class("error")
+        self.status.remove_css_class("success")
         self.status.add_css_class("error" if is_error else "success")
+        self.status.set_selectable(True)
+        self.activity_hint.set_text(
+            "The operation did not complete successfully."
+            if is_error else "The package operation has finished."
+        )
         self.progress.set_visible(False)
         self.cancel_button.set_visible(False)
-        close = Gtk.Button(label="Close")
-        close.set_halign(Gtk.Align.END)
-        close.connect("clicked", lambda _button: self.close())
-        child = self.get_content()
-        child.append(close)
+        self.close_button.set_visible(True)
+        self.close_button.add_css_class("suggested-action")
+        self.activity.set_visible(True)
 
 
 class QuickInstallApplication(Adw.Application):
