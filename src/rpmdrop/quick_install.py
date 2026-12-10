@@ -31,10 +31,9 @@ from rpmdrop.dnf5 import (
     resolve_local_rpm,
 )
 from rpmdrop.history import HistoryStore
-from rpmdrop.install_flow import (
-    transaction_is_safe_for_compact_install,
-)
+from rpmdrop.install_flow import transaction_is_safe_for_compact_install
 from rpmdrop.package import PackageInspectionError
+
 
 class QuickInstallWindow(Adw.ApplicationWindow):
     """Small progress surface for the one-shot Nautilus installation flow."""
@@ -134,10 +133,11 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _handoff_to_review(self, preview: TransactionPreview) -> None:
-        try:
-            close_session(preview)
-        except Exception:
-            pass
+        threading.Thread(
+            target=self._close_session_in_background,
+            args=(preview,),
+            daemon=True,
+        ).start()
         app_info = Gio.AppInfo.create_from_commandline(
             "rpmdrop",
             "RpmDrop Review",
@@ -160,7 +160,7 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("install", "Install")
         dialog.set_close_response("cancel")
-        dialog.set_default_response("install")
+        dialog.set_default_response("cancel")
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         trust = Gtk.Label(label=signature.explanation)
@@ -313,6 +313,8 @@ class QuickInstallWindow(Adw.ApplicationWindow):
         return GLib.SOURCE_REMOVE
 
     def _show_result(self, title: str, message: str, is_error: bool) -> None:
+        self.set_default_size(440, 240)
+        self.set_resizable(True)
         self.spinner.set_visible(False)
         self.heading.set_text(title)
         self.status.set_text(message)
