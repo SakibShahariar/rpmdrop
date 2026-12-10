@@ -75,6 +75,14 @@ def main() -> None:
     quick_application.register(None)
     quick_window = QuickInstallWindow(quick_application)
     assert quick_window.get_title() == "Install with RpmDrop"
+    assert quick_window.get_default_size() == (440, 220)
+    assert isinstance(quick_window.get_content(), Adw.ToolbarView)
+    assert isinstance(quick_window.activity, Gtk.Box)
+    assert quick_window.activity.has_css_class("card")
+    assert quick_window.package_icon.get_pixel_size() == 44
+    assert quick_window.close_button.get_label() == "Close"
+    assert not quick_window.close_button.get_visible()
+    assert not quick_window.cancel_button.get_visible()
     assert not hasattr(quick_window, "details")
     assert not hasattr(quick_window, "history_button")
     assert not hasattr(quick_window, "preview_button")
